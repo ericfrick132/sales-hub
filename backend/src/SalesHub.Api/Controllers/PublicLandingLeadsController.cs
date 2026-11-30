@@ -62,8 +62,9 @@ public class PublicLandingLeadsController : ControllerBase
         var productKey = (req.ProductKey ?? string.Empty).Trim().ToLowerInvariant();
         if (!Products.Contains(productKey)) return BadRequest(new { error = "Producto inválido." });
 
+        // El nombre es opcional (/agendar-demo pide solo WhatsApp y mail): sin nombre el lead queda como "Lead".
         var name = Clip(req.Name, 80);
-        if (name is null || name.Length < 2) return BadRequest(new { error = "Contanos tu nombre." });
+        if (name is { Length: < 2 }) name = null;
 
         var digits = new string((req.Phone ?? string.Empty).Where(char.IsDigit).ToArray());
         if (digits.Length < 8 || digits.Length > 15)
@@ -127,7 +128,7 @@ public class PublicLandingLeadsController : ControllerBase
             var seller = await _db.Leads.Where(l => l.Id == result.LeadId)
                 .Select(l => l.Seller != null ? l.Seller.DisplayName : null).FirstOrDefaultAsync(ct);
             var origen = (req.Page ?? string.Empty).Contains("#salida") ? "popup de salida" : "sección de precios";
-            var alert = new StringBuilder($"📞 LLAMAR YA — {productKey}: {name} · +{phone}");
+            var alert = new StringBuilder($"📞 LLAMAR YA — {productKey}: {name ?? "sin nombre"} · +{phone}");
             if (!string.IsNullOrWhiteSpace(email)) alert.Append($" · {email}");
             alert.Append($"\nPidió que lo llamen desde la web ({origen}{(string.IsNullOrWhiteSpace(req.Page) ? "" : ", " + Clip(req.Page, 80))}).");
             if (Clip(req.Business, 80) is { } neg) alert.Append($"\nNegocio: {neg}.");

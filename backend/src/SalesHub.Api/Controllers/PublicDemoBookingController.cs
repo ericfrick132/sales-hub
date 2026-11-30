@@ -192,8 +192,10 @@ public class PublicDemoBookingController : ControllerBase
         var productKey = (req.ProductKey ?? string.Empty).Trim().ToLowerInvariant();
         if (!Products.Contains(productKey)) return BadRequest(new { error = "Producto inválido." });
 
+        // El nombre es opcional (desde 30/11/2026 /agendar-demo pide solo WhatsApp y mail): sin nombre el
+        // lead queda como "Lead", que el saludo del bot no usa.
         var name = Clip(req.Name, 80);
-        if (name is null || name.Length < 2) return BadRequest(new { error = "Contanos tu nombre." });
+        if (name is { Length: < 2 }) name = null;
 
         var digits = new string((req.Phone ?? string.Empty).Where(char.IsDigit).ToArray());
         if (digits.Length < 8 || digits.Length > 15)
@@ -257,9 +259,9 @@ public class PublicDemoBookingController : ControllerBase
         string? meetUrl = null;
         if (agenda.Google)
         {
-            var booking = await _calendar.BookAsync(slot, $"Demo {app} - {business ?? name}",
+            var booking = await _calendar.BookAsync(slot, $"Demo {app} - {business ?? name ?? $"+{phone}"}",
                 $"Demo de {app} agendada desde la web.\nNegocio: {business ?? "-"}{(city is null ? "" : $" ({city})")}\n" +
-                $"Contacto: {name}\nWhatsApp: +{phone}\nMail: {email}\n{summary}", email!, ct);
+                $"Contacto: {name ?? "-"}\nWhatsApp: +{phone}\nMail: {email}\n{summary}", email!, ct);
             if (!booking.Ok)
             {
                 _log.LogWarning("Reserva de demo: Google Calendar no la tomó ({Error})", booking.Error);
@@ -310,7 +312,7 @@ public class PublicDemoBookingController : ControllerBase
             _log.LogError("Reserva de demo: se agendó {When} pero no quedó el lead ({Outcome})", when, result.Outcome);
         _cache = null; // la próxima visita ya no ve este horario
 
-        var alert = new StringBuilder($"📅 DEMO AGENDADA — {productKey}: {name} · +{phone}{(email is null ? "" : $" · {email}")}");
+        var alert = new StringBuilder($"📅 DEMO AGENDADA — {productKey}: {name ?? "sin nombre"} · +{phone}{(email is null ? "" : $" · {email}")}");
         alert.Append($"\n{char.ToUpperInvariant(when[0])}{when[1..]}, por videollamada.");
         alert.Append(!agenda.Google
             ? " No hay Google Calendar conectado: no se le mandó invitación, pasale el link por WhatsApp."
