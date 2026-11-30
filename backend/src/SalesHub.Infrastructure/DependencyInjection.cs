@@ -146,6 +146,7 @@ public static class DependencyInjection
         services.AddScoped<InstanceMonitor>();
         services.AddScoped<LeadRebalancer>();
         services.AddScoped<ConversationService>();
+        services.AddScoped<DemoReminderService>();   // recordatorios por WhatsApp 1 h y 10 min antes de la demo con Meet
         services.AddScoped<LeadEntryService>();
         services.AddScoped<BotLearningService>();        // análisis diario de los chats del bot → propuestas (tarjetas del dashboard)
         services.AddScoped<RemarketingService>();

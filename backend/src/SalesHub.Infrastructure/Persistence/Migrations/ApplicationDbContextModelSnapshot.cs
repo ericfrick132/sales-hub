@@ -2748,6 +2748,18 @@ namespace SalesHub.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(256)")
                         .HasColumnName("ctwa_clid");
 
+                    b.Property<string>("DemoMeetUrl")
+                        .HasColumnType("text")
+                        .HasColumnName("demo_meet_url");
+
+                    b.Property<DateTimeOffset?>("DemoReminder10mFor")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("demo_reminder10m_for");
+
+                    b.Property<DateTimeOffset?>("DemoReminder1hFor")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("demo_reminder1h_for");
+
                     b.Property<DateTimeOffset?>("DemoScheduledAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("demo_scheduled_at");

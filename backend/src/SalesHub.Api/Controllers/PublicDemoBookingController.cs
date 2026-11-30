@@ -297,6 +297,7 @@ public class PublicDemoBookingController : ControllerBase
             lead.WebRequestJson = asWebRequest;
             lead.Status = LeadStatus.DemoScheduled;
             lead.DemoScheduledAt = slot;
+            lead.DemoMeetUrl = meetUrl; // con Meet salen los recordatorios de 1 h y 10 min antes
             lead.City ??= city;
             // El anuncio que lo trajo ({{ad.id}} viaja en utm_content), si el lead no venía ya de otro.
             lead.AdId ??= AdIdFrom(req.Attribution);

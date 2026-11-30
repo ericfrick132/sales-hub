@@ -131,6 +131,20 @@ public class Lead
     public DateTimeOffset? SentAt { get; set; }
     public DateTimeOffset? FirstReplyAt { get; set; }
     public DateTimeOffset? DemoScheduledAt { get; set; }
+
+    /// <summary>
+    /// Link del Meet de la demo: el evento de Google Calendar que se creó con invitación al mail (landing o
+    /// bot). Null = la demo no tiene invitación (agendada a mano o sin Google Calendar): no hay recordatorios.
+    /// </summary>
+    public string? DemoMeetUrl { get; set; }
+
+    /// <summary>
+    /// Horario de demo para el que ya salió el recordatorio de 1 hora antes / de 10 minutos antes
+    /// (DemoReminderService). Si la demo se mueve, vuelven a salir.
+    /// </summary>
+    public DateTimeOffset? DemoReminder1hFor { get; set; }
+    public DateTimeOffset? DemoReminder10mFor { get; set; }
+
     public DateTimeOffset? ClosedAt { get; set; }
 
     public string? Notes { get; set; }
