@@ -89,7 +89,7 @@ public class OutboundController : ControllerBase
                 .Concat(ProspectScorer.Cities.Select(z => new { z.Key, z.Label, group = "ciudad" })),
             defaultTemplate = OutboundService.DefaultTemplate,
             // La apertura por defecto de cada app que tiene rubros propios (el formulario muestra la de la línea).
-            defaultTemplates = ProspectScorer.Rubros.Select(r => r.ProductKey).Distinct()
+            defaultTemplates = ProspectScorer.Rubros.Select(r => r.ProductKey).Append(ProspectScorer.EfCloud).Distinct()
                 .ToDictionary(k => k, OutboundService.DefaultTemplateFor),
             // La extensión de Chrome de la Mac que lee los Instagram (latido cada 2 min = la Mac está prendida).
             readers = AudienceController.ReaderStatus(),

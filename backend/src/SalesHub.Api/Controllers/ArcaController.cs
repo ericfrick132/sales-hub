@@ -64,29 +64,48 @@ public class ArcaController : ControllerBase
     }
 
     /// <summary>
-    /// El nomenclador entero para elegir rubros y buscar leads (Leads → Buscar, app EFCloud): cada actividad con
-    /// lo que se escribe en Maps, la app de efcloud que ya cubre ese rubro (si hay) y cuántos leads de
-    /// <paramref name="product"/> tienen ya ese código.
+    /// El nomenclador entero para sacar ideas de rubros y buscar leads (Leads → Buscar, app EFCloud): cada
+    /// actividad con qué tan buena idea es para un sistema a medida y por qué (<see cref="ArcaEfcloudIdeas"/>), lo
+    /// que se escribe en Maps, la app de efcloud que ya cubre ese rubro (si hay) y, para <paramref name="product"/>,
+    /// cuántos leads se trajeron, a cuántos les escribió la línea outbound y cuántos contestaron.
     /// </summary>
     [HttpGet("catalog")]
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> Catalog([FromQuery] string? product, CancellationToken ct)
     {
         var acts = await _db.ArcaActivities.AsNoTracking().OrderBy(a => a.Code).ToListAsync(ct);
-        var counts = string.IsNullOrWhiteSpace(product)
-            ? new Dictionary<string, int>()
-            : await _db.Leads.AsNoTracking()
+        var counts = new Dictionary<string, int>();
+        var results = new Dictionary<string, (int Contacted, int Replied)>();
+        if (!string.IsNullOrWhiteSpace(product))
+        {
+            counts = await _db.Leads.AsNoTracking()
                 .Where(l => l.ProductKey == product && l.ArcaActivityCode != null)
                 .GroupBy(l => l.ArcaActivityCode!)
                 .Select(g => new { g.Key, N = g.Count() })
                 .ToDictionaryAsync(x => x.Key, x => x.N, ct);
-        return Ok(acts.Select(a => new
+            results = (await _db.OutboundContacts.AsNoTracking()
+                    .Where(c => c.SentAt != null && c.Lead!.ProductKey == product && c.Lead.ArcaActivityCode != null)
+                    .GroupBy(c => c.Lead!.ArcaActivityCode!)
+                    .Select(g => new { g.Key, Contacted = g.Count(), Replied = g.Count(c => c.RepliedAt != null) })
+                    .ToListAsync(ct))
+                .ToDictionary(x => x.Key, x => (x.Contacted, x.Replied));
+        }
+        return Ok(acts.Select(a =>
         {
-            a.Code, a.Description, a.GroupCode, a.GroupDescription, a.DivisionCode, a.DivisionDescription,
-            a.Section, a.SectionDescription,
-            terms = ArcaSearchTerms.For(a.Code, a.Description),
-            suggestedProduct = ArcaSearchTerms.SuggestedProduct(a.Code),
-            leads = counts.GetValueOrDefault(a.Code),
+            var idea = ArcaEfcloudIdeas.For(a.Code);
+            results.TryGetValue(a.Code, out var r);
+            return new
+            {
+                a.Code, a.Description, a.GroupCode, a.GroupDescription, a.DivisionCode, a.DivisionDescription,
+                a.Section, a.SectionDescription,
+                terms = ArcaSearchTerms.For(a.Code, a.Description),
+                suggestedProduct = ArcaSearchTerms.SuggestedProduct(a.Code),
+                fit = idea.Fit,
+                why = idea.Why,
+                leads = counts.GetValueOrDefault(a.Code),
+                contacted = r.Contacted,
+                replied = r.Replied,
+            };
         }));
     }
 

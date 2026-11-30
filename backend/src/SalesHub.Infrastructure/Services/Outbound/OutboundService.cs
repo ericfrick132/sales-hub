@@ -49,9 +49,25 @@ public class OutboundService
         "{clientes} pagan la cuota por mercado pago, reservan la clase desde el celu y les llega el recordatorio de " +
         "vencimiento por whatsapp. queres que te llame y te cuento mejor?";
 
+    /// <summary>
+    /// Apertura de EFCloud (sistemas a medida, 30/11/2026). Misma estructura que cerró en PlayCrew: nombra al negocio,
+    /// se presenta con el nombre, dice qué le armamos a SU rubro ({que}, de <see cref="Arca.ArcaEfcloudIdeas"/>) y pide
+    /// la llamada. Solo promete lo que EFCloud hace hoy: sistema propio con lo que llevan en Excel, andando en 2 o 3 días.
+    /// </summary>
+    public const string EfcloudTemplate =
+        "hola como va? hablo con {negocio}? soy {vendedor} de {app}. armamos sistemas a medida para {rubros}: {que}, " +
+        "todo en un solo lugar en vez de excel o papel, y queda andando en 2 o 3 dias. queres que te llame y te cuento mejor?";
+
+    /// <summary>{que} cuando el rubro del lead no es una idea cargada.</summary>
+    public const string DefaultWhatWeBuild = "pedidos, stock, clientes y cobros";
+
     /// <summary>La apertura por defecto de la app de la línea (la de TurnosPro para las que no tienen una propia).</summary>
-    public static string DefaultTemplateFor(string? productKey) =>
-        productKey == ProspectScorer.GymHero ? GymHeroTemplate : DefaultTemplate;
+    public static string DefaultTemplateFor(string? productKey) => productKey switch
+    {
+        ProspectScorer.GymHero => GymHeroTemplate,
+        ProspectScorer.EfCloud => EfcloudTemplate,
+        _ => DefaultTemplate,
+    };
 
     private readonly ApplicationDbContext _db;
     private readonly IEvolutionClient _evo;
@@ -128,7 +144,10 @@ public class OutboundService
         return $"vi su perfil y justo trabajamos con {rubro}";
     }
 
-    /// <summary>Completa los placeholders del outbound ({negocio}, {vendedor}, {app}, {rubros}, {clientes}, {cobro}, {toman}, {observacion}).</summary>
+    /// <summary>
+    /// Completa los placeholders del outbound ({negocio}, {vendedor}, {app}, {rubros}, {clientes}, {cobro}, {toman},
+    /// {observacion}, {que}). {que} = qué le armaría EFCloud a ese rubro ARCA.
+    /// </summary>
     public static string FillTemplate(string template, Lead lead, Product product, string senderName)
     {
         var rubro = ProspectScorer.RubroByKey(lead.ProspectRubro);
@@ -136,6 +155,7 @@ public class OutboundService
         var negocio = BusinessName(lead.Name);
         if (negocio is null) template = Regex.Replace(template, @"hablo con \{negocio\}\?\s*", "", RegexOptions.IgnoreCase);
         return template
+            .Replace("{que}", Arca.ArcaEfcloudIdeas.WhatWeBuild(lead.ArcaActivityCode) ?? DefaultWhatWeBuild)
             .Replace("{observacion}", IgObservation(lead))
             .Replace("{negocio}", negocio ?? "")
             .Replace("{vendedor}", senderName.Trim().ToLowerInvariant())

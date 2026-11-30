@@ -102,9 +102,12 @@ public static class ProspectScorer
     /// <summary>Lo que dice el mensaje cuando el lead no tiene rubro detectado.</summary>
     public sealed record Copy(string Rubros, string Clientes, string Cobro, string Toman);
 
-    public static Copy CopyFor(string? productKey) => productKey == GymHero
-        ? new Copy("gimnasios", "tus socios", "", "")
-        : new Copy("negocios como el tuyo", "tus clientes", "cobras la seña si queres", "toman");
+    public static Copy CopyFor(string? productKey) => productKey switch
+    {
+        GymHero => new Copy("gimnasios", "tus socios", "", ""),
+        EfCloud => new Copy("negocios como el tuyo", "tus clientes", "", ""),
+        _ => new Copy("negocios como el tuyo", "tus clientes", "cobras la seña si queres", "toman"),
+    };
 
     public sealed record Zone(string Key, string Label, string SearchCity, string SearchProvince,
         double Lat, double Lng, double RadiusKm);

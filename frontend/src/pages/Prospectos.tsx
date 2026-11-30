@@ -327,6 +327,18 @@ type ArcaItem = {
   code: string; description: string; groupCode: string; groupDescription: string;
   divisionCode: string; divisionDescription: string; section: string; sectionDescription: string;
   terms: string[]; suggestedProduct: string | null; leads: number;
+  /** Idea para EFCloud: 3 fuerte · 2 buena · 1 posible · 0 poco probable · −1 no va. why = qué le armaríamos. */
+  fit: number; why: string | null;
+  /** Resultado real de la línea outbound en ese rubro. */
+  contacted: number; replied: number;
+};
+
+const FIT: Record<number, { label: string; cls: string }> = {
+  3: { label: 'idea fuerte', cls: 'bg-emerald-600 text-white' },
+  2: { label: 'buena idea', cls: 'bg-emerald-100 text-emerald-800' },
+  1: { label: 'posible', cls: 'bg-slate-100 text-slate-600' },
+  0: { label: 'poco probable', cls: 'bg-slate-100 text-slate-400' },
+  [-1]: { label: 'no va', cls: 'bg-rose-50 text-rose-600' },
 };
 
 /** Apps que buscan por rubro del nomenclador de ARCA en vez de rubros propios (Eric 30/11/2026). */
@@ -347,14 +359,21 @@ function ArcaPicker({ items, selected, onChange, overrides, onOverride }: {
 }) {
   const [q, setQ] = useState('');
   const [section, setSection] = useState('');
+  // Por defecto, solo las ideas (buenas y fuertes): las mejores arriba, las que ya cubre otra app al final.
+  const [onlyIdeas, setOnlyIdeas] = useState(true);
   const sections = useMemo(() => Array.from(new Map(items.map((i) => [i.section, i.sectionDescription])).entries()), [items]);
   const byCode = useMemo(() => new Map(items.map((i) => [i.code, i])), [items]);
   const results = useMemo(() => {
     const words = fold(q).split(/\s+/).filter(Boolean);
-    return items.filter((i) => (!section || i.section === section) && words.every((w) => (/^\d+$/.test(w)
-      ? i.code.startsWith(w)
-      : fold(`${i.description} ${i.groupDescription} ${i.divisionDescription} ${i.terms.join(' ')}`).includes(w))));
-  }, [items, q, section]);
+    return items
+      .filter((i) => (!section || i.section === section) && (!onlyIdeas || i.fit >= 2) && words.every((w) => (/^\d+$/.test(w)
+        ? i.code.startsWith(w)
+        : fold(`${i.description} ${i.groupDescription} ${i.divisionDescription} ${i.terms.join(' ')} ${i.why ?? ''}`).includes(w))))
+      .sort((a, b) => b.fit - a.fit
+        || Number(a.suggestedProduct != null) - Number(b.suggestedProduct != null)
+        || b.replied - a.replied
+        || a.code.localeCompare(b.code));
+  }, [items, q, section, onlyIdeas]);
   const shown = results.slice(0, 80);
   const toggle = (code: string) => onChange(selected.includes(code) ? selected.filter((c) => c !== code) : [...selected, code]);
 
@@ -388,6 +407,9 @@ function ArcaPicker({ items, selected, onChange, overrides, onOverride }: {
           <option value="">Todas las secciones</option>
           {sections.map(([s, d]) => <option key={s} value={s}>{s} · {sentence(d)}</option>)}
         </select>
+        <label className="flex items-center gap-2 text-xs text-slate-600">
+          <Switch on={onlyIdeas} onClick={() => setOnlyIdeas(!onlyIdeas)} /> solo ideas para EFCloud
+        </label>
       </div>
       <div className="max-h-96 overflow-y-auto rounded-lg border divide-y">
         {shown.map((i) => (
@@ -395,7 +417,16 @@ function ArcaPicker({ items, selected, onChange, overrides, onOverride }: {
             <input type="checkbox" className="mt-1" disabled={i.terms.length === 0}
               checked={selected.includes(i.code)} onChange={() => toggle(i.code)} />
             <div className="min-w-0">
-              <div><span className="font-mono text-xs text-slate-400">{i.code}</span> {i.description}</div>
+              <div>
+                <span className={`mr-1.5 rounded px-1.5 py-0.5 text-[10px] font-medium ${(FIT[i.fit] ?? FIT[1]).cls}`}>{(FIT[i.fit] ?? FIT[1]).label}</span>
+                <span className="font-mono text-xs text-slate-400">{i.code}</span> {i.description}
+              </div>
+              {i.why && <div className="text-xs text-slate-700">{i.why}</div>}
+              {i.contacted > 0 && (
+                <div className="text-xs font-medium text-sky-700">
+                  outbound: {i.contacted} contactados · {i.replied} contestaron ({Math.round((100 * i.replied) / i.contacted)}%)
+                </div>
+              )}
               <div className="text-xs text-slate-500">
                 {i.terms.length > 0 ? <>se busca: {i.terms.join(', ')}</> : 'no hay qué buscar en Maps'}
                 {i.suggestedProduct && (
@@ -839,7 +870,8 @@ function LineCard({ line, info, onQr }: { line: Line; info: Info; onQr: () => vo
         <textarea className="input w-full font-mono text-xs" rows={4} value={form.template} onChange={(e) => setForm({ ...form, template: e.target.value })} />
         <div className="text-[11px] text-slate-400">
           {'{negocio}'} nombre del negocio (si es muy largo se saca "hablo con ...?") · {'{vendedor}'} · {'{app}'} · {'{rubros}'} "salones de uñas" ·
-          {' {clientes}'} "tus clientas/pacientes" · {'{cobro}'} · {'{toman}'}. Sale sin tildes ni ¿.
+          {' {clientes}'} "tus clientas/pacientes" · {'{cobro}'} · {'{toman}'} · {'{que}'} (EFCloud) qué le armamos a su rubro ARCA,
+          ej. "pedidos de clientes, listas de precios, stock, reparto y cuenta corriente". Sale sin tildes ni ¿.
         </div>
       </label>
 
