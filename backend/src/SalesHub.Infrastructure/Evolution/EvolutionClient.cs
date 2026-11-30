@@ -18,7 +18,7 @@ public class EvolutionClient : IEvolutionClient
     private readonly Services.ListenOnlyLines _listenOnly;
 
     /// <summary>
-    /// Para mandar audios y archivos, que tardan mucho más que el corte normal: con la nota de voz
+    /// Para mandar mensajes (texto, audios y archivos), que pueden tardar mucho más que el corte normal: con la nota de voz
     /// Evolution re-encodea con ffmpeg y la sube a WhatsApp ANTES de contestar (visto 33 s el
     /// 30/11/2026). Con los 15 s de siempre, el envío se cortaba de nuestro lado pero salía igual:
     /// el chat lo marcaba fallido. El corte de cada pedido lo pone MediaTimeoutSeconds.
@@ -369,7 +369,10 @@ public class EvolutionClient : IEvolutionClient
             text = message,
             linkPreview = false
         };
-        var resp = await _http.PostAsJsonAsync($"message/sendText/{Uri.EscapeDataString(instanceName)}", body, ct);
+        // Corte largo también para el texto: con el server justo de RAM, Evolution tardó 14 s en un
+        // texto (30/11/2026) y con 15 s quedaba "fallido" aunque salía (en el outbox eso además
+        // cancelaba los pasos siguientes de la cadencia).
+        using var resp = await PostSlowAsync($"message/sendText/{Uri.EscapeDataString(instanceName)}", body, ct);
         if (!resp.IsSuccessStatusCode)
         {
             var txt = await resp.Content.ReadAsStringAsync(ct);
