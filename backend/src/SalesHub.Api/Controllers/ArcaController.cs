@@ -13,6 +13,7 @@ namespace SalesHub.Api.Controllers;
 ///   GET  api/arca/activities?q=gimnasio      nomenclador (json), con búsqueda por código o texto  [cualquier usuario]
 ///   GET  api/arca/activities/{code}/search   términos para buscar ese rubro en Maps + app sugerida [cualquier usuario]
 ///   GET  api/arca/activities.csv             nomenclador completo para Excel                     [cualquier usuario]
+///   GET  api/arca/catalog?product=efcloud    nomenclador + términos de Maps + app sugerida + leads por código (Leads → Buscar)
 ///   GET  api/arca/summary?product=gymhero    leads por producto y rubro
 ///   GET  api/arca/leads.csv?product=…&amp;code=… listado de leads con su rubro ARCA (para Excel)
 ///   PUT  api/arca/leads/{id}                 { code } elige el rubro a mano (null lo devuelve al automático)
@@ -60,6 +61,33 @@ public class ArcaController : ControllerBase
             terms = ArcaSearchTerms.For(a.Code, a.Description),
             suggestedProduct = ArcaSearchTerms.SuggestedProduct(a.Code),
         });
+    }
+
+    /// <summary>
+    /// El nomenclador entero para elegir rubros y buscar leads (Leads → Buscar, app EFCloud): cada actividad con
+    /// lo que se escribe en Maps, la app de efcloud que ya cubre ese rubro (si hay) y cuántos leads de
+    /// <paramref name="product"/> tienen ya ese código.
+    /// </summary>
+    [HttpGet("catalog")]
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> Catalog([FromQuery] string? product, CancellationToken ct)
+    {
+        var acts = await _db.ArcaActivities.AsNoTracking().OrderBy(a => a.Code).ToListAsync(ct);
+        var counts = string.IsNullOrWhiteSpace(product)
+            ? new Dictionary<string, int>()
+            : await _db.Leads.AsNoTracking()
+                .Where(l => l.ProductKey == product && l.ArcaActivityCode != null)
+                .GroupBy(l => l.ArcaActivityCode!)
+                .Select(g => new { g.Key, N = g.Count() })
+                .ToDictionaryAsync(x => x.Key, x => x.N, ct);
+        return Ok(acts.Select(a => new
+        {
+            a.Code, a.Description, a.GroupCode, a.GroupDescription, a.DivisionCode, a.DivisionDescription,
+            a.Section, a.SectionDescription,
+            terms = ArcaSearchTerms.For(a.Code, a.Description),
+            suggestedProduct = ArcaSearchTerms.SuggestedProduct(a.Code),
+            leads = counts.GetValueOrDefault(a.Code),
+        }));
     }
 
     [HttpGet("activities.csv")]

@@ -5,6 +5,7 @@ using SalesHub.Core.Abstractions;
 using SalesHub.Core.Domain.Entities;
 using SalesHub.Core.Domain.Enums;
 using SalesHub.Infrastructure.Apify;
+using SalesHub.Infrastructure.Arca;
 using SalesHub.Infrastructure.Persistence;
 
 namespace SalesHub.Infrastructure.Services.Outbound;
@@ -34,22 +35,51 @@ public class ProspectService
     /// Una búsqueda de Places por cada término del rubro en la zona (máx <paramref name="perQuery"/>
     /// resultados cada una, cada resultado es una llamada de detalle). Los nuevos entran con puntaje
     /// provisorio; la web se lee después en el worker.
+    /// El rubro es uno de los de la app (<see cref="ProspectScorer.Rubros"/>) o, con <paramref name="arcaCode"/>,
+    /// una actividad del nomenclador de ARCA: se busca con <see cref="ArcaSearchTerms"/> y cada lead entra con
+    /// ese código (regla "captura:", el clasificador automático no lo pisa). <paramref name="customTerms"/>
+    /// reemplaza lo que se escribe en Maps para ese código (solo con <paramref name="arcaCode"/>).
     /// </summary>
-    public async Task<SearchResult> SearchAsync(string productKey, string rubroKey, string zoneKey, int perQuery, CancellationToken ct)
+    public async Task<SearchResult> SearchAsync(string productKey, string? rubroKey, string zoneKey, int perQuery,
+        string? arcaCode, IReadOnlyList<string>? customTerms, CancellationToken ct)
     {
         var product = await _db.Products.FirstOrDefaultAsync(p => p.ProductKey == productKey, ct)
             ?? throw new ArgumentException("Esa app no existe.");
-        var rubro = ProspectScorer.RubroByKey(rubroKey) ?? throw new ArgumentException("Rubro desconocido.");
-        if (rubro.ProductKey != product.ProductKey) throw new ArgumentException($"El rubro {rubro.Label} no es de {product.DisplayName}.");
+        IReadOnlyList<string> searchTerms;
+        string rubroLog;
+        ArcaActivity? arca = null;
+        if (!string.IsNullOrWhiteSpace(arcaCode))
+        {
+            var code = arcaCode.Trim().PadLeft(6, '0');
+            arca = await _db.ArcaActivities.AsNoTracking().FirstOrDefaultAsync(a => a.Code == code, ct)
+                ?? throw new ArgumentException($"El rubro ARCA {code} no está en el nomenclador.");
+            // Lo que se escribe en Maps: el que armamos del nomenclador, o el que reescribió Eric al buscar.
+            var custom = (customTerms ?? Array.Empty<string>())
+                .Select(t => t.Trim()).Where(t => t.Length is > 1 and <= 80)
+                .Distinct(StringComparer.OrdinalIgnoreCase).Take(5).ToList();
+            searchTerms = custom.Count > 0 ? custom : ArcaSearchTerms.For(arca.Code, arca.Description);
+            if (searchTerms.Count == 0) throw new ArgumentException($"El rubro ARCA {code} no tiene qué buscar en Maps.");
+            rubroLog = $"ARCA {arca.Code}";
+        }
+        else
+        {
+            var rubro = ProspectScorer.RubroByKey(rubroKey) ?? throw new ArgumentException("Rubro desconocido.");
+            if (rubro.ProductKey != product.ProductKey) throw new ArgumentException($"El rubro {rubro.Label} no es de {product.DisplayName}.");
+            searchTerms = rubro.SearchTerms;
+            rubroLog = rubro.Key;
+        }
         var zone = ProspectScorer.ZoneByKey(zoneKey) ?? throw new ArgumentException("Zona desconocida.");
         perQuery = Math.Clamp(perQuery, 1, 20);
+        // EFCloud es la empresa de todas las apps: un negocio que ya está en otra app no recibe un segundo
+        // mensaje en frío con otra propuesta.
+        var anyApp = product.ProductKey == ProspectScorer.EfCloud;
 
         var batch = await _enricher.LoadBatchAsync(product.ProductKey, ct);
         int queries = 0, found = 0, created = 0, dup = 0, discarded = 0;
         var seenPhones = new HashSet<string>();
         var seenPlaces = new HashSet<string>();
 
-        foreach (var term in rubro.SearchTerms)
+        foreach (var term in searchTerms)
         {
             queries++;
             var res = await _places.RunAsync(new SourceRunRequest(product, zone.SearchCity, zone.SearchProvince, term, perQuery), ct);
@@ -65,8 +95,8 @@ public class ProspectService
                 var placeId = lead.PlaceId;
                 var exists = (phone is not null && !seenPhones.Add(phone))
                           || (placeId is not null && !seenPlaces.Add(placeId))
-                          || (phone is not null && await _db.Leads.AnyAsync(l => l.ProductKey == product.ProductKey && l.WhatsappPhone == phone, ct))
-                          || (placeId is not null && await _db.Leads.AnyAsync(l => l.ProductKey == product.ProductKey && l.PlaceId == placeId, ct));
+                          || (phone is not null && await _db.Leads.AnyAsync(l => (anyApp || l.ProductKey == product.ProductKey) && l.WhatsappPhone == phone, ct))
+                          || (placeId is not null && await _db.Leads.AnyAsync(l => (anyApp || l.ProductKey == product.ProductKey) && l.PlaceId == placeId, ct));
                 if (exists) { dup++; continue; }
 
                 lead.Id = Guid.NewGuid();
@@ -77,6 +107,12 @@ public class ProspectService
                 lead.City = ProspectScorer.ZoneFor(lead.Latitude, lead.Longitude)?.Label ?? zone.Label;
                 lead.Province = zone.SearchProvince;
                 lead.Tags = new List<string> { OutboundService.ReservedTag };
+                if (arca is not null)
+                {
+                    lead.ArcaActivityCode = arca.Code;
+                    lead.ArcaActivityRule = $"{ArcaLeadClassifier.CaptureRulePrefix}{arca.Code}";
+                    lead.ArcaRulesVersion = ArcaLeadClassifier.RulesVersion;
+                }
                 ProspectEnricher.Rescore(lead, batch);
                 _db.Leads.Add(lead);
                 created++;
@@ -84,7 +120,7 @@ public class ProspectService
         }
         await _db.SaveChangesAsync(ct);
         _log.LogInformation("Prospectos {Rubro} en {Zona}: {Found} encontrados, {Created} nuevos, {Dup} repetidos, {Disc} descartados",
-            rubro.Key, zone.Key, found, created, dup, discarded);
+            rubroLog, zone.Key, found, created, dup, discarded);
         return new SearchResult(queries, found, created, dup, discarded);
     }
 

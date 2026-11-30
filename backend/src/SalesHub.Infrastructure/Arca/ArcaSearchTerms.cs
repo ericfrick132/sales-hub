@@ -72,6 +72,12 @@ public static partial class ArcaSearchTerms
         // Educación
         ["854910"] = new[] { "instituto de inglés", "escuela de idiomas" },
         ["854990"] = new[] { "apoyo escolar", "academia" },
+
+        // Agro (los primeros clientes de EFCloud por anuncio: feedlot, cría con caravanas)
+        ["014115"] = new[] { "feedlot" },
+        ["014113"] = new[] { "establecimiento ganadero" },
+        ["014121"] = new[] { "cabaña bovina" },
+        ["014114"] = new[] { "invernada" },
     };
 
     /// <summary>App de efcloud que le sirve a cada rubro (por código exacto o por prefijo de grupo/división).</summary>
@@ -98,8 +104,14 @@ public static partial class ArcaSearchTerms
     }
 
     /// <summary>
-    /// "Venta al por menor de artículos de librería y papelería (Incluye ...)" → "artículos de librería y papelería".
-    /// Saca el paréntesis, los "n.c.p." y los encabezados genéricos ("Servicios de", "Venta al por menor de", …).
+    /// Lo que se escribe en Maps, armado desde la descripción oficial:
+    ///   "Venta al por menor de artículos de librería y papelería (Incluye ...)" → "artículos de librería y papelería"
+    ///   "Venta al por mayor de productos lácteos" → "distribuidora de productos lácteos"
+    ///   "Fabricación de muebles y partes de muebles, principalmente de madera" → "fábrica de muebles y partes de muebles"
+    ///   "Cría de ganado bovino, excepto la realizada en cabañas..." → "cría de ganado bovino"
+    /// Saca el paréntesis, los "n.c.p.", las aclaraciones ("excepto…", "principalmente…") y los encabezados
+    /// genéricos ("Servicios de", "Venta al por menor de", …). No siempre queda como lo busca la gente: en
+    /// Leads → Buscar se puede reescribir antes de buscar.
     /// </summary>
     internal static string FromDescription(string description)
     {
@@ -107,13 +119,31 @@ public static partial class ArcaSearchTerms
         var paren = s.IndexOf('(');
         if (paren > 0) s = s[..paren];
         s = NcpRegex().Replace(s, " ");
-        s = PrefixRegex().Replace(s.Trim(), "");
+        s = TailRegex().Replace(s, "");
         s = WhitespaceRegex().Replace(s, " ").Trim().TrimEnd(',', '.', ';');
+        Match m;
+        if ((m = WholesaleRegex().Match(s)).Success) s = "distribuidora de " + m.Groups["rest"].Value;
+        else if ((m = FactoryRegex().Match(s)).Success) s = "fábrica de " + m.Groups["rest"].Value;
+        else s = PrefixRegex().Replace(s, "");
+        s = WhitespaceRegex().Replace(s, " ").Trim().TrimEnd(',', '.', ';');
+        // Listas largas ("equipos, periféricos, accesorios y …"): Maps busca mejor con la primera parte.
+        var comma = s.IndexOf(',');
+        if (s.Length > 45 && comma >= 15) s = s[..comma];
         return s.Length == 0 ? s : char.ToLowerInvariant(s[0]) + s[1..];
     }
 
     [GeneratedRegex(@"\bn\.\s*c\.\s*p\.?", RegexOptions.IgnoreCase)]
     private static partial Regex NcpRegex();
+
+    /// <summary>Aclaraciones del nomenclador que no sirven para buscar: desde "excepto", "principalmente", etc. hasta el final.</summary>
+    [GeneratedRegex(@"\s*,?\s*\b(excepto|excepción|principalmente|realizad[oa]s?|sin\s+predominio|incluso|y\s+otr[oa]s?)\b.*$", RegexOptions.IgnoreCase)]
+    private static partial Regex TailRegex();
+
+    [GeneratedRegex(@"^venta\s+al\s+por\s+mayor\s+(en\s+comisión\s+o\s+consignación\s+)?(de\s+|en\s+)?(?<rest>.+)$", RegexOptions.IgnoreCase)]
+    private static partial Regex WholesaleRegex();
+
+    [GeneratedRegex(@"^(fabricación|elaboración(\s+industrial)?)\s+de\s+(?<rest>.+)$", RegexOptions.IgnoreCase)]
+    private static partial Regex FactoryRegex();
 
     [GeneratedRegex(@"^(servicios?\s+(de\s+|para\s+(la\s+)?|relacionados\s+con\s+(la\s+|el\s+)?)?|venta\s+al\s+por\s+(menor|mayor)\s+(de\s+|en\s+)?|enseñanza\s+(de\s+)?|explotación\s+de\s+|fabricación\s+de\s+)", RegexOptions.IgnoreCase)]
     private static partial Regex PrefixRegex();

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using SalesHub.Core.Domain.Entities;
+using SalesHub.Infrastructure.Arca;
 
 namespace SalesHub.Infrastructure.Services.Outbound;
 
@@ -26,6 +27,11 @@ public static class ProspectScorer
 {
     public const string TurnosPro = "turnospro";
     public const string GymHero = "gymhero";
+    /// <summary>
+    /// EFCloud (sistemas a medida) no tiene rubros propios: le sirve cualquier negocio que se maneje con Excel.
+    /// Se busca por rubro del nomenclador de ARCA (Eric 30/11/2026) y el rubro del puntaje es ese código.
+    /// </summary>
+    public const string EfCloud = "efcloud";
 
     public sealed record Rubro(string ProductKey, string Key, string Label, string[] SearchTerms, string[] Keywords,
         string Plural, string Clientes, string Cobro, string Toman);
@@ -121,7 +127,32 @@ public static class ProspectScorer
         new Zone("pilar", "Pilar", "Pilar", "Buenos Aires", -34.4500, -58.9000, 7.0),
     };
 
-    public static Zone? ZoneByKey(string? key) => Zones.FirstOrDefault(z => z.Key == key);
+    /// <summary>
+    /// Otras ciudades donde se puede buscar (Eric 30/11/2026, para EFCloud: le sirven pymes de todo el país, no
+    /// solo las zonas de plata). Solo sirven para buscar: no suman ubicación en el puntaje de TurnosPro/GymHero.
+    /// </summary>
+    public static readonly IReadOnlyList<Zone> Cities = new[]
+    {
+        new Zone("caba", "CABA (toda)", "Ciudad Autónoma de Buenos Aires", "CABA", -34.6037, -58.3816, 10),
+        new Zone("avellaneda", "Avellaneda", "Avellaneda", "Buenos Aires", -34.6625, -58.3653, 5),
+        new Zone("lanus", "Lanús", "Lanús", "Buenos Aires", -34.7006, -58.3936, 5),
+        new Zone("quilmes", "Quilmes", "Quilmes", "Buenos Aires", -34.7206, -58.2546, 6),
+        new Zone("la-matanza", "La Matanza", "San Justo, La Matanza", "Buenos Aires", -34.6833, -58.5600, 10),
+        new Zone("moron", "Morón", "Morón", "Buenos Aires", -34.6534, -58.6198, 5),
+        new Zone("san-martin", "San Martín", "San Martín", "Buenos Aires", -34.5750, -58.5370, 5),
+        new Zone("la-plata", "La Plata", "La Plata", "Buenos Aires", -34.9214, -57.9545, 10),
+        new Zone("mar-del-plata", "Mar del Plata", "Mar del Plata", "Buenos Aires", -38.0055, -57.5426, 10),
+        new Zone("bahia-blanca", "Bahía Blanca", "Bahía Blanca", "Buenos Aires", -38.7183, -62.2663, 8),
+        new Zone("rosario", "Rosario", "Rosario", "Santa Fe", -32.9442, -60.6505, 10),
+        new Zone("santa-fe", "Santa Fe", "Santa Fe", "Santa Fe", -31.6107, -60.6973, 8),
+        new Zone("cordoba", "Córdoba", "Córdoba", "Córdoba", -31.4201, -64.1888, 12),
+        new Zone("mendoza", "Mendoza", "Mendoza", "Mendoza", -32.8895, -68.8458, 10),
+        new Zone("tucuman", "Tucumán", "San Miguel de Tucumán", "Tucumán", -26.8083, -65.2176, 8),
+        new Zone("salta", "Salta", "Salta", "Salta", -24.7821, -65.4232, 8),
+        new Zone("neuquen", "Neuquén", "Neuquén", "Neuquén", -38.9516, -68.0591, 8),
+    };
+
+    public static Zone? ZoneByKey(string? key) => Zones.FirstOrDefault(z => z.Key == key) ?? Cities.FirstOrDefault(z => z.Key == key);
 
     private const double ObeliscoLat = -34.6037, ObeliscoLng = -58.3816;
 
@@ -138,7 +169,11 @@ public static class ProspectScorer
 
         // ── Ubicación (25) ─────────────────────────────────────────────────────────────
         var zone = ZoneFor(lead.Latitude, lead.Longitude) ?? ZoneByText(lead);
-        if (zone is not null)
+        if (lead.ProductKey == EfCloud)
+            // Los sistemas a medida se venden por llamada: la zona no suma ni resta (se elige al buscar).
+            parts.Add(new Part("ubicacion", "Ubicación", 25, 25,
+                $"{(string.IsNullOrWhiteSpace(lead.City) ? "sin ciudad" : lead.City)} (EFCloud vende a distancia: la zona no resta)"));
+        else if (zone is not null)
             parts.Add(new Part("ubicacion", "Ubicación", 25, 25, zone.Label));
         else if (IsCaba(lead))
             parts.Add(new Part("ubicacion", "Ubicación", 12, 25, "CABA (fuera de las zonas de plata)"));
@@ -197,8 +232,19 @@ public static class ProspectScorer
         parts.Add(new Part("digital", "Presencia web", digital, 15, why.Count == 0 ? "nada" : string.Join(", ", why)));
 
         // ── Rubro (15) ─────────────────────────────────────────────────────────────────
-        var (rubro, rubroPts, rubroWhy) = DetectRubro(lead);
-        parts.Add(new Part("rubro", "Rubro", rubroPts, 15, rubroWhy));
+        string? rubroKey;
+        if (lead.ProductKey == EfCloud)
+        {
+            var (code, arcaPts, arcaWhy) = DetectArcaRubro(lead);
+            rubroKey = code;
+            parts.Add(new Part("rubro", "Rubro", arcaPts, 15, arcaWhy));
+        }
+        else
+        {
+            var (rubro, rubroPts, rubroWhy) = DetectRubro(lead);
+            rubroKey = rubro?.Key;
+            parts.Add(new Part("rubro", "Rubro", rubroPts, 15, rubroWhy));
+        }
 
         // ── Restas ─────────────────────────────────────────────────────────────────────
         if (!string.IsNullOrWhiteSpace(lead.BookingPlatform))
@@ -207,7 +253,23 @@ public static class ProspectScorer
             parts.Add(new Part("cadena", "Cadena", -10, 0, $"misma marca o cuenta de Instagram en {ctx.SameNameCount} leads"));
 
         var score = Math.Clamp(parts.Sum(p => p.Points), 0, 100);
-        return new Result(score, rubro?.Key, zone?.Label, parts);
+        return new Result(score, rubroKey, lead.ProductKey == EfCloud ? lead.City : zone?.Label, parts);
+    }
+
+    /// <summary>
+    /// Rubro de un lead de EFCloud: el código ARCA con el que se lo buscó. Vale más si el nombre o la ficha de
+    /// Google lo confirman (el clasificador de ARCA llega al mismo código, o al menos al mismo grupo).
+    /// </summary>
+    public static (string? Code, int Points, string Why) DetectArcaRubro(Lead lead)
+    {
+        var code = lead.ArcaActivityCode;
+        if (string.IsNullOrWhiteSpace(code)) return (null, 0, "sin rubro ARCA");
+        var searched = string.IsNullOrWhiteSpace(lead.SearchCategory) ? $"ARCA {code}" : $"{lead.SearchCategory} (ARCA {code})";
+        var byName = ArcaLeadClassifier.Classify(new ArcaLeadClassifier.Input(lead.ProductKey, null, lead.Types, lead.Name, null)).Code;
+        if (byName == code) return (code, 15, $"{searched}, el nombre lo confirma");
+        if (byName is not null && code.Length >= 3 && byName.StartsWith(code[..3], StringComparison.Ordinal))
+            return (code, 12, $"{searched}, el nombre es del mismo grupo");
+        return (code, 10, searched);
     }
 
     private static string Followers(int n) => n >= 1000
@@ -290,7 +352,13 @@ public static class ProspectScorer
 
     /// <summary>Los sistemas de la competencia de esa app (los de turnos para todo lo que no sea GymHero).</summary>
     public static IReadOnlyList<(string Host, string Name)> PlatformsFor(string? productKey) =>
-        productKey == GymHero ? GymPlatforms : BookingPlatforms;
+        productKey switch
+        {
+            GymHero => GymPlatforms,
+            // Un negocio con un sistema de turnos igual puede necesitar un sistema a medida (stock, cobros...).
+            EfCloud => Array.Empty<(string, string)>(),
+            _ => BookingPlatforms,
+        };
 
     /// <summary>
     /// Sistemas de turnos/reservas que se reconocen por su dominio (en la web del negocio o en sus links).

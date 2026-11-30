@@ -12,7 +12,8 @@ import QrConnectModal from '../components/QrConnectModal';
 type Rubro = { key: string; label: string; searchTerms: string[]; productKey: string };
 /** Teléfono ya cargado en SalesHub (de una app, sin vendedor) que todavía no es línea outbound. */
 type OtherLine = { id: string; instanceName: string; label: string; productKey: string | null; status: string; listenOnly: boolean };
-type Zone = { key: string; label: string };
+/** amba = zonas de plata (suman ubicación en TurnosPro/GymHero); ciudad = otras ciudades donde se puede buscar. */
+type Zone = { key: string; label: string; group?: 'amba' | 'ciudad' };
 type Part = { key: string; label: string; points: number; max: number; why: string };
 type Detail = { rubro: string | null; zona: string | null; parts: Part[] };
 
@@ -63,13 +64,15 @@ type Row = {
   instagramFollowers: number | null; instagramBioLink: string | null; instagramCheckedAt: string | null; igDmSentAt: string | null;
   detail: Detail | null; status: string; excluded: boolean; reserved: boolean; eligible: boolean;
   blocked: string | null; mapsUrl: string | null; createdAt: string;
+  /** EFCloud: el rubro es un código ARCA y esto es su actividad en el nomenclador. */
+  rubroLabel?: string | null;
 };
 
 type Ranking = {
   rows: Row[];
   counts: {
     eligible: number; eligibleOver50: number; reserved: number; pendingEnrich: number; verified: number; igPending: number; igChecked: number; ready: number; igSearchPending: number;
-    byRubro: { rubro: string | null; count: number; over50: number }[];
+    byRubro: { rubro: string | null; label?: string | null; count: number; over50: number }[];
   };
 };
 
@@ -165,6 +168,11 @@ export function RankingProspectos() {
 
   const rubroLabel = (k: string | null) => info.data?.rubros.find((r) => r.key === k)?.label ?? (k ?? 'otro');
   const c = q.data?.counts;
+  // Apps con rubros propios: sus chips. EFCloud (rubros del nomenclador de ARCA): los que ya tienen leads.
+  const chips = rubrosOf(info.data, productKey).length > 0
+    ? rubrosOf(info.data, productKey).map((r) => ({ key: r.key, label: r.label }))
+    : (c?.byRubro ?? []).filter((b) => b.rubro).sort((a, b) => b.count - a.count)
+        .map((b) => ({ key: b.rubro!, label: b.label ?? b.rubro! }));
 
   return (
     <div className="space-y-4 max-w-6xl">
@@ -186,10 +194,11 @@ export function RankingProspectos() {
         <button className={`rounded-full border px-3 py-1 ${rubro === '' ? 'bg-slate-800 text-white' : 'bg-white'}`} onClick={() => setRubro('')}>
           Todos
         </button>
-        {rubrosOf(info.data, productKey).map((r) => {
+        {chips.map((r) => {
           const n = c?.byRubro.find((b) => b.rubro === r.key);
           return (
-            <button key={r.key} className={`rounded-full border px-3 py-1 ${rubro === r.key ? 'bg-slate-800 text-white' : 'bg-white'}`} onClick={() => setRubro(r.key)}>
+            <button key={r.key} title={r.label}
+              className={`max-w-[16rem] truncate rounded-full border px-3 py-1 ${rubro === r.key ? 'bg-slate-800 text-white' : 'bg-white'}`} onClick={() => setRubro(r.key)}>
               {r.label} <span className="opacity-60">{n ? `${n.over50}/${n.count}` : 0}</span>
             </button>
           );
@@ -255,7 +264,9 @@ export function RankingProspectos() {
                       {!r.instagram && r.instagramCheckedAt && <span className="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">no tiene Instagram (buscado)</span>}
                     </div>
                   </td>
-                  <td className="px-3 py-2 whitespace-nowrap">{rubroLabel(r.rubro)}</td>
+                  <td className="px-3 py-2 whitespace-nowrap max-w-[16rem] truncate" title={r.rubroLabel ?? undefined}>
+                    {r.rubroLabel ?? rubroLabel(r.rubro)}
+                  </td>
                   <td className="px-3 py-2 whitespace-nowrap">
                     {r.rating != null ? <>★ {r.rating.toFixed(1)}</> : '—'} <span className="text-slate-400">({r.reviews ?? 0})</span>
                   </td>
@@ -311,20 +322,133 @@ export function RankingProspectos() {
 
 type SearchResult = { queries: number; found: number; created: number; duplicates: number; discarded: number };
 
+/** Una actividad del nomenclador de ARCA (CLAE F.883) con lo que se busca en Maps (GET /arca/catalog). */
+type ArcaItem = {
+  code: string; description: string; groupCode: string; groupDescription: string;
+  divisionCode: string; divisionDescription: string; section: string; sectionDescription: string;
+  terms: string[]; suggestedProduct: string | null; leads: number;
+};
+
+/** Apps que buscan por rubro del nomenclador de ARCA en vez de rubros propios (Eric 30/11/2026). */
+const ARCA_APPS = ['efcloud'];
+
+const APP_NAMES: Record<string, string> = {
+  gymhero: 'GymHero', turnospro: 'TurnosPro', playcrew: 'PlayCrew', construction: 'ArchiCloud', unistock: 'DashFlow', bunker: 'Bunker',
+};
+
+const fold = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+const sentence = (s: string) => (s ? s.charAt(0) + s.slice(1).toLowerCase() : s);
+
+/** Buscador sobre el nomenclador entero: por texto (descripción, grupo, términos) o por código. */
+function ArcaPicker({ items, selected, onChange, overrides, onOverride }: {
+  items: ArcaItem[]; selected: string[]; onChange: (codes: string[]) => void;
+  /** Lo que se escribe en Maps por código, cuando se reescribió (separado por comas). */
+  overrides: Record<string, string>; onOverride: (code: string, value: string) => void;
+}) {
+  const [q, setQ] = useState('');
+  const [section, setSection] = useState('');
+  const sections = useMemo(() => Array.from(new Map(items.map((i) => [i.section, i.sectionDescription])).entries()), [items]);
+  const byCode = useMemo(() => new Map(items.map((i) => [i.code, i])), [items]);
+  const results = useMemo(() => {
+    const words = fold(q).split(/\s+/).filter(Boolean);
+    return items.filter((i) => (!section || i.section === section) && words.every((w) => (/^\d+$/.test(w)
+      ? i.code.startsWith(w)
+      : fold(`${i.description} ${i.groupDescription} ${i.divisionDescription} ${i.terms.join(' ')}`).includes(w))));
+  }, [items, q, section]);
+  const shown = results.slice(0, 80);
+  const toggle = (code: string) => onChange(selected.includes(code) ? selected.filter((c) => c !== code) : [...selected, code]);
+
+  return (
+    <div className="space-y-2">
+      {selected.length > 0 && (
+        <div className="rounded-lg border bg-slate-50 p-2 space-y-1.5">
+          <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
+            <span>Elegidos ({selected.length}). A la derecha, lo que se escribe en Maps: se puede reescribir (con comas, varias búsquedas).</span>
+            <button type="button" className="underline whitespace-nowrap" onClick={() => onChange([])}>sacar todos</button>
+          </div>
+          {selected.map((code) => {
+            const it = byCode.get(code);
+            return (
+              <div key={code} className="flex flex-wrap items-center gap-2">
+                <button type="button" onClick={() => toggle(code)} className="text-slate-400 hover:text-rose-600" title="Sacar">×</button>
+                <span className="w-64 truncate text-xs" title={it?.description}>
+                  <span className="font-mono text-slate-400">{code}</span> {it?.description}
+                </span>
+                <input className="input flex-1 min-w-[12rem] py-1 text-xs" value={overrides[code] ?? (it?.terms ?? []).join(', ')}
+                  onChange={(e) => onOverride(code, e.target.value)} />
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <input className="input flex-1 min-w-[14rem]" placeholder="Buscar rubro: distribuidora, taller, feedlot, 4690…"
+          value={q} onChange={(e) => setQ(e.target.value)} />
+        <select className="input" value={section} onChange={(e) => setSection(e.target.value)}>
+          <option value="">Todas las secciones</option>
+          {sections.map(([s, d]) => <option key={s} value={s}>{s} · {sentence(d)}</option>)}
+        </select>
+      </div>
+      <div className="max-h-96 overflow-y-auto rounded-lg border divide-y">
+        {shown.map((i) => (
+          <label key={i.code} className={`flex items-start gap-2 px-2 py-1.5 ${i.terms.length ? 'cursor-pointer hover:bg-slate-50' : 'opacity-50'}`}>
+            <input type="checkbox" className="mt-1" disabled={i.terms.length === 0}
+              checked={selected.includes(i.code)} onChange={() => toggle(i.code)} />
+            <div className="min-w-0">
+              <div><span className="font-mono text-xs text-slate-400">{i.code}</span> {i.description}</div>
+              <div className="text-xs text-slate-500">
+                {i.terms.length > 0 ? <>se busca: {i.terms.join(', ')}</> : 'no hay qué buscar en Maps'}
+                {i.suggestedProduct && (
+                  <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
+                    ya hay app: {APP_NAMES[i.suggestedProduct] ?? i.suggestedProduct}
+                  </span>
+                )}
+                {i.leads > 0 && <span className="ml-1.5 text-slate-400">· {i.leads} leads ya traídos</span>}
+              </div>
+            </div>
+          </label>
+        ))}
+        {results.length > shown.length && (
+          <div className="px-2 py-1.5 text-xs text-slate-400">{results.length - shown.length} más: afiná la búsqueda o elegí una sección.</div>
+        )}
+        {results.length === 0 && <div className="px-2 py-3 text-xs text-slate-400">Ningún rubro coincide.</div>}
+      </div>
+    </div>
+  );
+}
+
 export function BuscarProspectos() {
   const qc = useQueryClient();
   const info = useInfo();
   const [productKey, setProductKey] = useState('turnospro');
   const [rubros, setRubros] = useState<string[]>([]);
+  const [arcaCodes, setArcaCodes] = useState<string[]>([]);
+  const [termOverrides, setTermOverrides] = useState<Record<string, string>>({});
   const [zones, setZones] = useState<string[]>([]);
   const [perQuery, setPerQuery] = useState(10);
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number; now: string; totals: SearchResult } | null>(null);
 
+  const isArca = ARCA_APPS.includes(productKey);
+  const catalog = useQuery({
+    queryKey: ['arca-catalog', productKey],
+    queryFn: async () => (await api.get<ArcaItem[]>('/arca/catalog', { params: { product: productKey } })).data,
+    enabled: isArca,
+    staleTime: 60_000,
+  });
+  const arcaByCode = useMemo(() => new Map((catalog.data ?? []).map((i) => [i.code, i])), [catalog.data]);
+  /** Lo que se busca en Maps para un código: lo reescrito (hasta 5, separado por comas) o lo del nomenclador. */
+  const termsFor = (code: string) => {
+    const o = termOverrides[code];
+    return o !== undefined
+      ? o.split(',').map((t) => t.trim()).filter((t) => t.length > 1).slice(0, 5)
+      : arcaByCode.get(code)?.terms ?? [];
+  };
+
   useEffect(() => {
     if (info.data && rubros.length === 0 && zones.length === 0) {
       setRubros(rubrosOf(info.data, productKey).map((r) => r.key));
-      setZones(info.data.zones.map((z) => z.key));
+      setZones(info.data.zones.filter((z) => z.group !== 'ciudad').map((z) => z.key));
     }
   }, [info.data]);
   // Cada app tiene sus rubros: al cambiar de app se marcan todos los de esa app.
@@ -332,23 +456,31 @@ export function BuscarProspectos() {
 
   const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
   const terms = useMemo(
-    () => (info.data?.rubros ?? []).filter((r) => rubros.includes(r.key)).reduce((n, r) => n + r.searchTerms.length, 0),
-    [info.data, rubros],
+    () => (isArca
+      ? arcaCodes.reduce((n, c) => n + termsFor(c).length, 0)
+      : (info.data?.rubros ?? []).filter((r) => rubros.includes(r.key)).reduce((n, r) => n + r.searchTerms.length, 0)),
+    [isArca, arcaCodes, arcaByCode, termOverrides, info.data, rubros],
   );
   const queries = terms * zones.length;
 
   async function run() {
     if (!info.data) return;
-    const combos = rubros.flatMap((r) => zones.map((z) => ({ r, z })));
+    // Un código con el término borrado no se busca.
+    const picked = isArca ? arcaCodes.filter((c) => termsFor(c).length > 0) : rubros;
+    const combos = picked.flatMap((r) => zones.map((z) => ({ r, z })));
     const totals: SearchResult = { queries: 0, found: 0, created: 0, duplicates: 0, discarded: 0 };
     setRunning(true);
     try {
       for (let i = 0; i < combos.length; i++) {
         const { r, z } = combos[i];
-        const label = `${info.data.rubros.find((x) => x.key === r)?.label} en ${info.data.zones.find((x) => x.key === z)?.label}`;
+        const rubroName = isArca ? `${r} ${arcaByCode.get(r)?.description ?? ''}` : info.data.rubros.find((x) => x.key === r)?.label;
+        const label = `${rubroName} en ${info.data.zones.find((x) => x.key === z)?.label}`;
         setProgress({ done: i, total: combos.length, now: label, totals: { ...totals } });
         try {
-          const res = (await api.post<SearchResult>('/outbound/search', { productKey, rubro: r, zone: z, perQuery })).data;
+          const body = isArca
+            ? { productKey, arcaCode: r, zone: z, perQuery, terms: termOverrides[r] !== undefined ? termsFor(r) : undefined }
+            : { productKey, rubro: r, zone: z, perQuery };
+          const res = (await api.post<SearchResult>('/outbound/search', body)).data;
           (Object.keys(totals) as (keyof SearchResult)[]).forEach((k) => { totals[k] += res[k]; });
         } catch (e: any) {
           toast.error(`${label}: ${e?.response?.data?.error ?? 'falló'}`);
@@ -357,6 +489,7 @@ export function BuscarProspectos() {
       setProgress({ done: combos.length, total: combos.length, now: 'listo', totals });
       toast.success(`${totals.created} leads nuevos`);
       qc.invalidateQueries({ queryKey: ['outbound-ranking'] });
+      qc.invalidateQueries({ queryKey: ['arca-catalog'] });
     } finally {
       setRunning(false);
     }
@@ -381,30 +514,45 @@ export function BuscarProspectos() {
             {info.data.products.map((p) => <option key={p.productKey} value={p.productKey}>{p.displayName}</option>)}
           </select>
         </label>
-        <div>
-          <div className="text-slate-600 mb-1">Rubros</div>
-          <div className="flex flex-wrap gap-2">
-            {rubrosOf(info.data, productKey).length === 0 && <span className="text-xs text-slate-500">Esa app todavía no tiene rubros para el outbound.</span>}
-            {rubrosOf(info.data, productKey).map((r) => (
-              <button key={r.key} type="button" onClick={() => setRubros(toggle(rubros, r.key))}
-                className={`rounded-full border px-3 py-1 ${rubros.includes(r.key) ? 'bg-slate-800 text-white' : 'bg-white'}`}
-                title={`Se busca: ${r.searchTerms.join(', ')}`}>
-                {r.label}
-              </button>
-            ))}
+        {isArca ? (
+          <div>
+            <div className="text-slate-600 mb-1">Rubros del nomenclador de ARCA</div>
+            <p className="mb-2 text-xs text-slate-500">
+              Cualquier actividad del CLAE F.883. Cada lead entra con ese código ARCA y se puntúa con él. Un negocio que ya
+              está en otra app se saltea (no le llegan dos propuestas en frío). "Ya hay app" avisa que ese rubro lo cubre otra app.
+            </p>
+            {catalog.isLoading ? <div className="text-xs text-slate-400">Cargando el nomenclador…</div>
+              : <ArcaPicker items={catalog.data ?? []} selected={arcaCodes} onChange={setArcaCodes}
+                  overrides={termOverrides} onOverride={(code, v) => setTermOverrides({ ...termOverrides, [code]: v })} />}
           </div>
-        </div>
-        <div>
-          <div className="text-slate-600 mb-1">Zonas</div>
-          <div className="flex flex-wrap gap-2">
-            {info.data.zones.map((z) => (
-              <button key={z.key} type="button" onClick={() => setZones(toggle(zones, z.key))}
-                className={`rounded-full border px-3 py-1 ${zones.includes(z.key) ? 'bg-slate-800 text-white' : 'bg-white'}`}>
-                {z.label}
-              </button>
-            ))}
+        ) : (
+          <div>
+            <div className="text-slate-600 mb-1">Rubros</div>
+            <div className="flex flex-wrap gap-2">
+              {rubrosOf(info.data, productKey).length === 0 && <span className="text-xs text-slate-500">Esa app todavía no tiene rubros para el outbound.</span>}
+              {rubrosOf(info.data, productKey).map((r) => (
+                <button key={r.key} type="button" onClick={() => setRubros(toggle(rubros, r.key))}
+                  className={`rounded-full border px-3 py-1 ${rubros.includes(r.key) ? 'bg-slate-800 text-white' : 'bg-white'}`}
+                  title={`Se busca: ${r.searchTerms.join(', ')}`}>
+                  {r.label}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
+        {([['amba', 'Zonas (AMBA de plata)'], ['ciudad', 'Otras ciudades']] as const).map(([group, title]) => (
+          <div key={group}>
+            <div className="text-slate-600 mb-1">{title}</div>
+            <div className="flex flex-wrap gap-2">
+              {info.data.zones.filter((z) => (z.group ?? 'amba') === group).map((z) => (
+                <button key={z.key} type="button" onClick={() => setZones(toggle(zones, z.key))}
+                  className={`rounded-full border px-3 py-1 ${zones.includes(z.key) ? 'bg-slate-800 text-white' : 'bg-white'}`}>
+                  {z.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
         <label className="flex items-center gap-2">
           <span className="text-slate-600">Resultados por búsqueda</span>
           <input type="number" min={1} max={20} className="input w-20" value={perQuery} onChange={(e) => setPerQuery(Number(e.target.value))} />

@@ -85,7 +85,8 @@ public class OutboundController : ControllerBase
                 .Select(l => new { l.Id, l.InstanceName, label = l.Label ?? l.InstanceName, l.ProductKey, status = l.Status.ToString(), l.ListenOnly }),
             products,
             rubros = ProspectScorer.Rubros.Select(r => new { r.Key, r.Label, r.SearchTerms, r.ProductKey }),
-            zones = ProspectScorer.Zones.Select(z => new { z.Key, z.Label }),
+            zones = ProspectScorer.Zones.Select(z => new { z.Key, z.Label, group = "amba" })
+                .Concat(ProspectScorer.Cities.Select(z => new { z.Key, z.Label, group = "ciudad" })),
             defaultTemplate = OutboundService.DefaultTemplate,
             // La apertura por defecto de cada app que tiene rubros propios (el formulario muestra la de la línea).
             defaultTemplates = ProspectScorer.Rubros.Select(r => r.ProductKey).Distinct()
@@ -171,7 +172,7 @@ public class OutboundController : ControllerBase
     public record RankingRow(Guid LeadId, string Name, string? Rubro, string? City, string? Address, double? Rating,
         int? Reviews, string? Website, string? Instagram, string? Phone, string? PhoneOrigin, string? BookingPlatform,
         int? InstagramFollowers, string? InstagramBioLink, DateTimeOffset? InstagramCheckedAt, DateTimeOffset? IgDmSentAt, int? Score, JsonElement? Detail, string Status, bool Excluded, bool Reserved, bool Eligible, string? Blocked,
-        string? MapsUrl, DateTimeOffset CreatedAt);
+        string? MapsUrl, DateTimeOffset CreatedAt, string? RubroLabel = null);
 
     /// <summary>
     /// Ranking de prospectos de una app, mejores arriba. Por defecto solo los que la línea outbound podría
@@ -203,6 +204,9 @@ public class OutboundController : ControllerBase
             })
             .ToListAsync(ct);
 
+        // EFCloud guarda como rubro el código ARCA: se muestra con la actividad del nomenclador.
+        var arcaNames = await ArcaNamesAsync(rows.Select(r => r.ProspectRubro), ct);
+
         var result = rows.Select(r =>
         {
             var excluded = r.Tags.Contains(OutboundService.ExcludedTag);
@@ -223,7 +227,8 @@ public class OutboundController : ControllerBase
                 r.InstagramHandle, r.WhatsappPhone, r.PhoneOrigin, r.BookingPlatform, r.InstagramFollowers, r.InstagramBioLink,
                 r.InstagramCheckedAt, r.IgDmSentAt, r.ProspectScore, detail,
                 r.Status.ToString(), excluded, r.Tags.Contains(OutboundService.ReservedTag), r.Eligible, blocked,
-                r.PlaceId is null ? null : $"https://www.google.com/maps/place/?q=place_id:{r.PlaceId}", r.CreatedAt);
+                r.PlaceId is null ? null : $"https://www.google.com/maps/place/?q=place_id:{r.PlaceId}", r.CreatedAt,
+                r.ProspectRubro is not null && arcaNames.TryGetValue(r.ProspectRubro, out var arcaName) ? arcaName : null);
         }).ToList();
 
         var counts = new
@@ -243,11 +248,29 @@ public class OutboundController : ControllerBase
             pendingEnrich = await _db.Leads.CountAsync(l => l.ProductKey == productKey && (int)l.Source < 400
                 && l.ProspectEnrichedAt == null && l.SentAt == null
                 && (l.Status == LeadStatus.New || l.Status == LeadStatus.Assigned), ct),
-            byRubro = await _outbound.Eligible(productKey).GroupBy(l => l.ProspectRubro)
-                .Select(g => new { rubro = g.Key, count = g.Count(), over50 = g.Count(x => x.ProspectScore >= 50) })
-                .ToListAsync(ct),
+            byRubro = await ByRubroAsync(productKey, ct),
         };
         return Ok(new { rows = result, counts });
+    }
+
+    private async Task<List<object>> ByRubroAsync(string productKey, CancellationToken ct)
+    {
+        var groups = await _outbound.Eligible(productKey).GroupBy(l => l.ProspectRubro)
+            .Select(g => new { rubro = g.Key, count = g.Count(), over50 = g.Count(x => x.ProspectScore >= 50) })
+            .ToListAsync(ct);
+        var names = await ArcaNamesAsync(groups.Select(g => g.rubro), ct);
+        return groups
+            .Select(g => (object)new { g.rubro, label = g.rubro is not null && names.TryGetValue(g.rubro, out var n) ? n : null, g.count, g.over50 })
+            .ToList();
+    }
+
+    /// <summary>Descripción del nomenclador para los rubros que son un código ARCA de 6 dígitos.</summary>
+    private async Task<Dictionary<string, string>> ArcaNamesAsync(IEnumerable<string?> rubros, CancellationToken ct)
+    {
+        var codes = rubros.Where(r => r is { Length: 6 } && r.All(char.IsDigit)).Select(r => r!).Distinct().ToList();
+        if (codes.Count == 0) return new();
+        return await _db.ArcaActivities.AsNoTracking().Where(a => codes.Contains(a.Code))
+            .ToDictionaryAsync(a => a.Code, a => a.Description, ct);
     }
 
     // ── Instagram (lo lee Claude in Chrome con la sesión de Eric) ───────────────────────
@@ -298,7 +321,12 @@ public class OutboundController : ControllerBase
         return Ok(new { applied = leads.Count, verified, competitor });
     }
 
-    public record SearchRequest(string ProductKey, string Rubro, string Zone, int PerQuery = 10);
+    /// <summary>
+    /// Rubro = uno de los de la app; o ArcaCode = una actividad del nomenclador de ARCA (así busca EFCloud), con
+    /// Terms opcional para reescribir lo que se busca en Maps.
+    /// </summary>
+    public record SearchRequest(string ProductKey, string? Rubro, string Zone, int PerQuery = 10, string? ArcaCode = null,
+        List<string>? Terms = null);
 
     /// <summary>Una búsqueda en Google Places (rubro × zona). Cada resultado es una consulta de detalle paga: ojo con el tamaño.</summary>
     [HttpPost("search")]
@@ -307,7 +335,7 @@ public class OutboundController : ControllerBase
         if (!CurrentUser.IsAdmin(User)) return Forbid();
         try
         {
-            return Ok(await _prospects.SearchAsync(req.ProductKey, req.Rubro, req.Zone, req.PerQuery, ct));
+            return Ok(await _prospects.SearchAsync(req.ProductKey, req.Rubro, req.Zone, req.PerQuery, req.ArcaCode, req.Terms, ct));
         }
         catch (ArgumentException ex) { return BadRequest(new { error = ex.Message }); }
         catch (HttpRequestException ex)
