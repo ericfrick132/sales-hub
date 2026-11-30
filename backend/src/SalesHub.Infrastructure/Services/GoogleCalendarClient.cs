@@ -190,7 +190,8 @@ public class GoogleCalendarClient
         }
     }
 
-    public record Booking(bool Ok, string? EventId, string? Error);
+    /// <param name="MeetUrl">Link de la videollamada (hangoutLink del evento). Null si Google no lo devolvió.</param>
+    public record Booking(bool Ok, string? EventId, string? Error, string? MeetUrl = null);
 
     /// <summary>
     /// Crea la demo en el calendario con Meet e invita al lead: Google le manda la invitación al mail con
@@ -228,12 +229,25 @@ public class GoogleCalendarClient
                 return new(false, null, $"{(int)resp.StatusCode}: {raw[..Math.Min(raw.Length, 300)]}");
             }
             using var doc = JsonDocument.Parse(raw);
-            return new(true, doc.RootElement.TryGetProperty("id", out var id) ? id.GetString() : null, null);
+            return new(true, doc.RootElement.TryGetProperty("id", out var id) ? id.GetString() : null, null, MeetUrlOf(doc.RootElement));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _log.LogWarning(ex, "Google Calendar: falló la reserva");
             return new(false, null, ex.Message);
         }
+    }
+
+    /// <summary>El link del Meet del evento creado: hangoutLink, o la entrada "video" de conferenceData.</summary>
+    private static string? MeetUrlOf(JsonElement ev)
+    {
+        if (ev.TryGetProperty("hangoutLink", out var h) && h.GetString() is { Length: > 0 } link) return link;
+        if (ev.TryGetProperty("conferenceData", out var cd) && cd.TryGetProperty("entryPoints", out var eps)
+            && eps.ValueKind == JsonValueKind.Array)
+            foreach (var ep in eps.EnumerateArray())
+                if (ep.TryGetProperty("entryPointType", out var t) && t.GetString() == "video"
+                    && ep.TryGetProperty("uri", out var u) && u.GetString() is { Length: > 0 } uri)
+                    return uri;
+        return null;
     }
 }

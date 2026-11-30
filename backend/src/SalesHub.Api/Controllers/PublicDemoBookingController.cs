@@ -254,6 +254,7 @@ public class PublicDemoBookingController : ControllerBase
         var when = DemoScheduling.SayAbsolute(slot);
         var summary = $"{center}. {sites}. {(payments is null ? "" : $"Cobra con {payments}. ")}{routines}. {access}. Plan sugerido: {plan}.";
 
+        string? meetUrl = null;
         if (agenda.Google)
         {
             var booking = await _calendar.BookAsync(slot, $"Demo {app} - {business ?? name}",
@@ -270,6 +271,7 @@ public class PublicDemoBookingController : ControllerBase
                     days = again is null ? new List<object>() : ToDays(again, now),
                 });
             }
+            meetUrl = booking.MeetUrl;
         }
 
         var result = await _ingest.IngestAsync(new LeadIngestRequest(
@@ -282,7 +284,8 @@ public class PublicDemoBookingController : ControllerBase
             var ar = DemoScheduling.Local(now);
             var note = $"Agendó la demo en la web para {when} ({ar:dd/MM HH:mm} ART). {summary}" +
                        $"{(business is null ? "" : $" Negocio: {business}.")}{(city is null ? "" : $" Ciudad: {city}.")}" +
-                       $"{(email is null ? "" : $" Mail: {email}.")}{(Clip(req.Page, 120) is { } pg ? $" Página: {pg}." : "")}";
+                       $"{(email is null ? "" : $" Mail: {email}.")}{(meetUrl is null ? "" : $" Meet: {meetUrl}")}" +
+                       $"{(Clip(req.Page, 120) is { } pg ? $" Página: {pg}." : "")}";
             lead.Notes = string.IsNullOrWhiteSpace(lead.Notes) ? note : $"{lead.Notes}\n{note}";
             foreach (var tag in new[] { WebTag, BookedTag })
                 if (!lead.Tags.Contains(tag)) lead.Tags.Add(tag);
@@ -306,9 +309,11 @@ public class PublicDemoBookingController : ControllerBase
 
         var alert = new StringBuilder($"📅 DEMO AGENDADA — {productKey}: {name} · +{phone}{(email is null ? "" : $" · {email}")}");
         alert.Append($"\n{char.ToUpperInvariant(when[0])}{when[1..]}, por videollamada.");
-        alert.Append(agenda.Google
-            ? " La invitación con el link ya le llegó al mail."
-            : " No hay Google Calendar conectado: no se le mandó invitación, pasale el link por WhatsApp.");
+        alert.Append(!agenda.Google
+            ? " No hay Google Calendar conectado: no se le mandó invitación, pasale el link por WhatsApp."
+            : meetUrl is null
+                ? " La invitación con el link ya le llegó al mail."
+                : $" La invitación ya le llegó al mail. Meet: {meetUrl}");
         if (business is not null || city is not null) alert.Append($"\nNegocio: {business ?? "-"}{(city is null ? "" : $", {city}")}.");
         alert.Append($"\n{summary}");
         alert.Append(result.Outcome == LeadIngestOutcome.Duplicate ? "\nYa estaba en el CRM." : "\nNuevo en el CRM.");

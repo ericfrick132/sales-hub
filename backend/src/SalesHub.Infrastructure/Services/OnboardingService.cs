@@ -236,7 +236,7 @@ public partial class OnboardingService
         var when = DemoScheduling.Say(slot, DateTimeOffset.UtcNow);
         return new OnboardingResult(
             Spin("{listo|buenisimo}, quedo agendado para " + when + ". te llega la invitacion al mail con el link de la llamada", lead.Id, 92),
-            OffScript: false, Provisioned: false, Handoff: $"demo agendada {when} (Google Calendar, invitacion a {email})",
+            OffScript: false, Provisioned: false, Handoff: $"demo agendada {when} (Google Calendar, invitacion a {email}{(res.MeetUrl is null ? "" : $", Meet: {res.MeetUrl}")})",
             FunnelStage: MetaFunnel.DemoScheduled);
     }
 
