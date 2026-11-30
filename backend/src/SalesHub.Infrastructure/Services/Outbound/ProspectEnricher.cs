@@ -52,6 +52,8 @@ public partial class ProspectEnricher
         public Dictionary<string, int> ChainCounts { get; init; } = new();
         /// <summary>Cuenta de Instagram → cuántos leads del producto la comparten (sucursales de una cadena).</summary>
         public Dictionary<string, int> InstagramCounts { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+        /// <summary>Cómo vienen contestando los rubros a la línea outbound (solo EFCloud lo usa en el puntaje).</summary>
+        public ProspectLearning Learned { get; init; } = ProspectLearning.Empty;
     }
 
     public async Task<Batch> LoadBatchAsync(string productKey, CancellationToken ct)
@@ -84,7 +86,11 @@ public partial class ProspectEnricher
             .Where(g => g.Count() >= 2)
             .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
 
-        return new Batch { CompetitorBySuffix = competitor, ChainCounts = chains, InstagramCounts = igCounts };
+        var learned = productKey == ProspectScorer.EfCloud
+            ? await ProspectLearning.LoadAsync(_db, productKey, ct)
+            : ProspectLearning.Empty;
+
+        return new Batch { CompetitorBySuffix = competitor, ChainCounts = chains, InstagramCounts = igCounts, Learned = learned };
     }
 
     /// <summary>Lee la web, cruza con la competencia y recalcula. No guarda: lo persiste quien llama.</summary>
@@ -287,7 +293,7 @@ public partial class ProspectEnricher
         // La misma cuenta de Instagram en varias sucursales también es cadena (Depilife, Definit, Umara...).
         var ig = (lead.InstagramHandle ?? "").Trim().TrimStart('@');
         if (ig.Length > 0 && batch.InstagramCounts.TryGetValue(ig, out var n) && n > same) same = n;
-        var r = ProspectScorer.Score(lead, new ProspectScorer.Context(same));
+        var r = ProspectScorer.Score(lead, new ProspectScorer.Context(same, batch.Learned));
         lead.ProspectScore = r.Score;
         lead.ProspectRubro = r.RubroKey;
         lead.ProspectScoreDetail = ProspectScorer.DetailJson(r);

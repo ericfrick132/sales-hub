@@ -76,6 +76,9 @@ public class ApplicationDbContext : DbContext
     public DbSet<RemarketingAttempt> RemarketingAttempts => Set<RemarketingAttempt>();
     // Línea outbound: cada contacto nuevo que abrió (contador del tope diario).
     public DbSet<OutboundContact> OutboundContacts => Set<OutboundContact>();
+    // Búsquedas de Places del outbound (manuales y del piloto automático) y el piloto de cada app.
+    public DbSet<ProspectSearch> ProspectSearches => Set<ProspectSearch>();
+    public DbSet<ProspectAutopilot> ProspectAutopilots => Set<ProspectAutopilot>();
     public DbSet<VideoCampaign> VideoCampaigns => Set<VideoCampaign>();
     public DbSet<VideoCampaignRecipient> VideoCampaignRecipients => Set<VideoCampaignRecipient>();
 

@@ -163,20 +163,20 @@ public static class ProspectScorer
 
     public sealed record Result(int Score, string? RubroKey, string? ZoneLabel, IReadOnlyList<Part> Parts);
 
-    /// <summary>Lo que el puntaje necesita saber del resto de la base (no sale del lead solo).</summary>
-    public sealed record Context(int SameNameCount);
+    /// <summary>
+    /// Lo que el puntaje necesita saber del resto de la base (no sale del lead solo). <paramref name="Learned"/>:
+    /// cómo vienen contestando los rubros a la línea outbound (solo EFCloud).
+    /// </summary>
+    public sealed record Context(int SameNameCount, ProspectLearning? Learned = null);
 
     public static Result Score(Lead lead, Context ctx)
     {
+        if (lead.ProductKey == EfCloud) return ScoreEfcloud(lead, ctx);
         var parts = new List<Part>();
 
         // ── Ubicación (25) ─────────────────────────────────────────────────────────────
         var zone = ZoneFor(lead.Latitude, lead.Longitude) ?? ZoneByText(lead);
-        if (lead.ProductKey == EfCloud)
-            // Los sistemas a medida se venden por llamada: la zona no suma ni resta (se elige al buscar).
-            parts.Add(new Part("ubicacion", "Ubicación", 25, 25,
-                $"{(string.IsNullOrWhiteSpace(lead.City) ? "sin ciudad" : lead.City)} (EFCloud vende a distancia: la zona no resta)"));
-        else if (zone is not null)
+        if (zone is not null)
             parts.Add(new Part("ubicacion", "Ubicación", 25, 25, zone.Label));
         else if (IsCaba(lead))
             parts.Add(new Part("ubicacion", "Ubicación", 12, 25, "CABA (fuera de las zonas de plata)"));
@@ -202,7 +202,26 @@ public static class ProspectScorer
         var rateWhy = r is null ? "sin nota" : $"nota {r.Value.ToString("0.0", CultureInfo.InvariantCulture)}";
         parts.Add(new Part("resenas", "Reseñas Maps", revPts + ratePts, 25, $"{revWhy}, {rateWhy}"));
 
-        // ── WhatsApp / de dónde salió el número (20) ───────────────────────────────────
+        parts.Add(WhatsappPart(lead));
+        parts.Add(DigitalPart(lead));
+
+        // ── Rubro (15) ─────────────────────────────────────────────────────────────────
+        var (rubro, rubroPts, rubroWhy) = DetectRubro(lead);
+        parts.Add(new Part("rubro", "Rubro", rubroPts, 15, rubroWhy));
+
+        // ── Restas ─────────────────────────────────────────────────────────────────────
+        if (!string.IsNullOrWhiteSpace(lead.BookingPlatform))
+            parts.Add(new Part("competencia", "Usa otro sistema", -20, 0, $"ya usa {lead.BookingPlatform}"));
+        if (ctx.SameNameCount >= 3)
+            parts.Add(new Part("cadena", "Cadena", -10, 0, $"misma marca o cuenta de Instagram en {ctx.SameNameCount} leads"));
+
+        var score = Math.Clamp(parts.Sum(p => p.Points), 0, 100);
+        return new Result(score, rubro?.Key, zone?.Label, parts);
+    }
+
+    // ── WhatsApp / de dónde salió el número (20) ───────────────────────────────────────
+    private static Part WhatsappPart(Lead lead)
+    {
         var (waPts, waWhy) = lead.PhoneOrigin switch
         {
             _ when string.IsNullOrWhiteSpace(lead.WhatsappPhone) => (0, "sin teléfono"),
@@ -215,9 +234,12 @@ public static class ProspectScorer
             _ => (6, "número sin origen claro"),
         };
         if (lead.WhatsappValidated && waPts < 12) { waPts = 12; waWhy += " (verificado en WhatsApp)"; }
-        parts.Add(new Part("whatsapp", "WhatsApp", waPts, 20, waWhy));
+        return new Part("whatsapp", "WhatsApp", waPts, 20, waWhy);
+    }
 
-        // ── Presencia digital (15) ─────────────────────────────────────────────────────
+    // ── Presencia digital (15) ─────────────────────────────────────────────────────────
+    private static Part DigitalPart(Lead lead)
+    {
         var kind = WebsiteKind(lead.Website, lead.ProductKey);
         var digital = 0;
         var why = new List<string>();
@@ -232,32 +254,108 @@ public static class ProspectScorer
         }
         if (!string.IsNullOrWhiteSpace(lead.FacebookUrl) || kind == "facebook") { digital += 3; why.Add("Facebook"); }
         digital = Math.Min(15, digital);
-        parts.Add(new Part("digital", "Presencia web", digital, 15, why.Count == 0 ? "nada" : string.Join(", ", why)));
+        return new Part("digital", "Presencia web", digital, 15, why.Count == 0 ? "nada" : string.Join(", ", why));
+    }
+
+    /// <summary>
+    /// Puntaje de EFCloud (sistemas a medida, 30/11/2026: "calificarlos por muchos criterios" y que se auto-mejore).
+    ///   Rubro 15            qué tan buena idea es el rubro ARCA (ArcaEfcloudIdeas) y si el nombre lo confirma.
+    ///   Cómo responde 20    lo aprendido: cuántos del rubro (y de su grupo) le contestaron a la línea outbound,
+    ///                       contra lo esperado para su nivel. Sin envíos todavía = 10 (neutral).
+    ///   Tamaño 20           reseñas de Maps: una pyme activa (50-300) es el cliente; cadenas enormes no.
+    ///   Nota 10             nota de Maps.
+    ///   WhatsApp 20         el número es WhatsApp publicado.
+    ///   Presencia web 15    web propia, Instagram, Facebook.
+    ///   Ya usa sistema −15  su web muestra un sistema de gestión (Tango, Odoo, Contabilium...).
+    ///   Cadena −10          el mismo nombre en 3+ leads.
+    /// La zona no suma: se vende por llamada y la ciudad la elige el piloto al buscar.
+    /// </summary>
+    private static Result ScoreEfcloud(Lead lead, Context ctx)
+    {
+        var parts = new List<Part>();
+        var code = lead.ArcaActivityCode;
+        var fit = code is null ? 1 : ArcaEfcloudIdeas.For(code).Fit;
 
         // ── Rubro (15) ─────────────────────────────────────────────────────────────────
-        string? rubroKey;
-        if (lead.ProductKey == EfCloud)
-        {
-            var (code, arcaPts, arcaWhy) = DetectArcaRubro(lead);
-            rubroKey = code;
-            parts.Add(new Part("rubro", "Rubro", arcaPts, 15, arcaWhy));
-        }
+        if (code is null)
+            parts.Add(new Part("rubro", "Rubro", 0, 15, "sin rubro ARCA"));
         else
         {
-            var (rubro, rubroPts, rubroWhy) = DetectRubro(lead);
-            rubroKey = rubro?.Key;
-            parts.Add(new Part("rubro", "Rubro", rubroPts, 15, rubroWhy));
+            var (_, confirmPts, confirmWhy) = DetectArcaRubro(lead);
+            var basePts = fit switch { >= 3 => 15, 2 => 10, 1 => 5, 0 => 2, _ => 0 };
+            // 15 = el nombre lo confirma, 12 = mismo grupo, 10 = solo buscado así.
+            var pts = Math.Max(0, basePts - (confirmPts == 15 ? 0 : confirmPts == 12 ? 1 : 2));
+            parts.Add(new Part("rubro", "Rubro", pts, 15, $"{confirmWhy} · {FitLabel(fit)}"));
         }
+
+        // ── Cómo responde el rubro (20), aprendido de los envíos ───────────────────────
+        var learned = ctx.Learned ?? ProspectLearning.Empty;
+        if (code is null)
+            parts.Add(new Part("aprendido", "Cómo responde el rubro", 10, 20, "sin rubro (neutral)"));
+        else
+        {
+            var own = learned.ByCode.GetValueOrDefault(code);
+            var group = code.Length >= 3 ? learned.ByGroup.GetValueOrDefault(code[..3]) : null;
+            if ((own?.Contacted ?? 0) == 0 && (group?.Contacted ?? 0) == 0)
+                parts.Add(new Part("aprendido", "Cómo responde el rubro", 10, 20, "todavía no se le escribió a nadie del rubro (neutral)"));
+            else
+            {
+                var rate = learned.ReplyRate(code, fit);
+                var pts = (int)Math.Clamp(Math.Round(10 * rate / ProspectLearning.PriorMean(fit)), 0, 20);
+                var seen = own is { Contacted: > 0 }
+                    ? $"contestaron {own.Replied} de {own.Contacted} del rubro"
+                    : $"en el grupo contestaron {group!.Replied} de {group.Contacted}";
+                parts.Add(new Part("aprendido", "Cómo responde el rubro", pts, 20,
+                    $"{seen} (estimado {Math.Round(rate * 100)}%, esperado {Math.Round(ProspectLearning.PriorMean(fit) * 100)}%)"));
+            }
+        }
+
+        // ── Tamaño por reseñas (20) y nota (10) ────────────────────────────────────────
+        var n = lead.TotalReviews ?? 0;
+        var (sizePts, sizeWhy) = n switch
+        {
+            0 => (0, "sin reseñas"),
+            < 5 => (4, $"{n} reseñas (muy nuevo o chico)"),
+            < 20 => (10, $"{n} reseñas"),
+            < 50 => (15, $"{n} reseñas"),
+            < 300 => (20, $"{n} reseñas (pyme activa)"),
+            < 800 => (14, $"{n} reseñas (grande)"),
+            _ => (6, $"{n} reseñas (cadena o muy grande)"),
+        };
+        parts.Add(new Part("tamano", "Tamaño (reseñas)", sizePts, 20, sizeWhy));
+        var r = lead.Rating;
+        var (ratePts, rateWhy) = r switch
+        {
+            null => (4, "sin nota"),
+            >= 4.7 => (10, ""),
+            >= 4.4 => (8, ""),
+            >= 4.0 => (5, ""),
+            _ => (1, ""),
+        };
+        parts.Add(new Part("nota", "Nota Maps", ratePts, 10,
+            r is null ? rateWhy : $"nota {r.Value.ToString("0.0", CultureInfo.InvariantCulture)}"));
+
+        parts.Add(WhatsappPart(lead));
+        parts.Add(DigitalPart(lead));
 
         // ── Restas ─────────────────────────────────────────────────────────────────────
         if (!string.IsNullOrWhiteSpace(lead.BookingPlatform))
-            parts.Add(new Part("competencia", "Usa otro sistema", -20, 0, $"ya usa {lead.BookingPlatform}"));
+            parts.Add(new Part("competencia", "Ya usa un sistema", -15, 0, $"su web muestra {lead.BookingPlatform}"));
         if (ctx.SameNameCount >= 3)
             parts.Add(new Part("cadena", "Cadena", -10, 0, $"misma marca o cuenta de Instagram en {ctx.SameNameCount} leads"));
 
         var score = Math.Clamp(parts.Sum(p => p.Points), 0, 100);
-        return new Result(score, rubroKey, lead.ProductKey == EfCloud ? lead.City : zone?.Label, parts);
+        return new Result(score, code, lead.City, parts);
     }
+
+    private static string FitLabel(int fit) => fit switch
+    {
+        >= 3 => "idea fuerte para EFCloud",
+        2 => "buena idea para EFCloud",
+        1 => "idea posible",
+        0 => "poco probable",
+        _ => "rubro que no va",
+    };
 
     /// <summary>
     /// Rubro de un lead de EFCloud: el código ARCA con el que se lo buscó. Vale más si el nombre o la ficha de
@@ -358,8 +456,8 @@ public static class ProspectScorer
         productKey switch
         {
             GymHero => GymPlatforms,
-            // Un negocio con un sistema de turnos igual puede necesitar un sistema a medida (stock, cobros...).
-            EfCloud => Array.Empty<(string, string)>(),
+            // Un sistema de turnos no compite con un sistema a medida; un sistema de gestión sí.
+            EfCloud => ManagementSystems,
             _ => BookingPlatforms,
         };
 
@@ -378,6 +476,19 @@ public static class ProspectScorer
         ("turnonet", "Turnonet"), ("sacarturno", "SacarTurno"), ("miturno", "MiTurno"), ("turnosweb", "TurnosWeb"),
         ("squareup.com/appointments", "Square"), ("mindbody", "Mindbody"), ("wonoma", "Wonoma"),
         ("turnau.app", "Turnau"), ("tuturno", "TuTurno"), ("agendaonline", "AgendaOnline"),
+    };
+
+    /// <summary>
+    /// Sistemas de gestión que se reconocen en la web del negocio (EFCloud): si ya usa uno, le cuesta más cambiar.
+    /// EFCloud también está: si la web es nuestra o linkea a efcloud.tech, ya es cliente y no se le escribe.
+    /// </summary>
+    public static readonly IReadOnlyList<(string Host, string Name)> ManagementSystems = new[]
+    {
+        ("efcloud.tech", "EFCloud (ya es cliente)"),
+        ("odoo.com", "Odoo"), ("contabilium", "Contabilium"), ("xubio", "Xubio"), ("colppy", "Colppy"),
+        ("alegra.com", "Alegra"), ("bejerman", "Bejerman"), ("axoft", "Tango"), ("tangogestion", "Tango"),
+        ("tango gestion", "Tango"), ("tango gestión", "Tango"), ("sistemasdux", "Dux"), ("duxsoftware", "Dux"),
+        ("holded.com", "Holded"), ("zoho.com", "Zoho"), ("finnegans", "Finnegans"), ("flexxus", "Flexxus"),
     };
 
     public static string? BookingPlatformIn(string? text, string? productKey = TurnosPro)

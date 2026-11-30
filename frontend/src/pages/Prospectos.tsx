@@ -448,6 +448,186 @@ function ArcaPicker({ items, selected, onChange, overrides, onOverride }: {
   );
 }
 
+// ─── Piloto automático (EFCloud) ──────────────────────────────────────────────────────
+
+type PilotSettings = {
+  productKey: string; enabled: boolean; dailySearches: number; perQuery: number; reserveDays: number; minFit: number;
+  skipOtherApps: boolean; zones: string[]; fromHour: number; toHour: number; lastRunAt: string | null; lastNote: string | null; saved: boolean;
+};
+type PilotView = {
+  settings: PilotSettings;
+  status: { searchesToday: number; foundToday: number; pool: number; target: number; dailyCap: number; minScore: number; requireWhatsapp: boolean; lines: number };
+  next: { code: string; description: string; fit: number; zoneKey: string; zoneLabel: string; term: string } | null;
+  rubros: {
+    code: string; description: string | null; fit: number; searches: number; found: number; leads: number; reachable: number;
+    contacted: number; replied: number; estimatedRate: number; lastSearch: string | null;
+  }[];
+  recent: {
+    arcaCode: string | null; description: string | null; zone: string; term: string; found: number; created: number;
+    duplicates: number; discarded: number; auto: boolean; createdAt: string;
+  }[];
+  learnedTotal: { contacted: number; replied: number };
+  zones: { key: string; label: string }[];
+};
+
+/**
+ * Piloto automático del outbound (Eric 30/11/2026: "que corra en automático, que se auto-mejore y que empiece a
+ * enviar"): busca solo en Places cuando la reserva de leads no alcanza, eligiendo rubro del nomenclador y ciudad
+ * por lo que viene rindiendo, y la línea outbound les escribe a los mejores.
+ */
+function PilotoAutomatico({ productKey }: { productKey: string }) {
+  const qc = useQueryClient();
+  const q = useQuery({
+    queryKey: ['autopilot', productKey],
+    queryFn: async () => (await api.get<PilotView>(`/outbound/autopilot/${productKey}`)).data,
+    refetchInterval: 60_000,
+  });
+  const [form, setForm] = useState<PilotSettings | null>(null);
+  useEffect(() => { if (q.data) setForm((f) => f ?? q.data.settings); }, [q.data]);
+
+  const save = useMutation({
+    mutationFn: async (f: PilotSettings) => (await api.put<PilotView>(`/outbound/autopilot/${productKey}`, f)).data,
+    onSuccess: (v) => { qc.setQueryData(['autopilot', productKey], v); setForm(v.settings); toast.success('Piloto guardado'); },
+    onError: (e: any) => toast.error(e?.response?.data?.error ?? 'No se pudo guardar'),
+  });
+  const run = useMutation({
+    mutationFn: async () => (await api.post<{ note: string | null; view: PilotView }>(`/outbound/autopilot/${productKey}/run`)).data,
+    onSuccess: (r) => {
+      qc.setQueryData(['autopilot', productKey], r.view);
+      toast(r.note ?? 'Listo', { duration: 6000 });
+      qc.invalidateQueries({ queryKey: ['outbound-ranking'] });
+      qc.invalidateQueries({ queryKey: ['arca-catalog'] });
+    },
+    onError: (e: any) => toast.error(e?.response?.data?.error ?? 'No se pudo buscar'),
+  });
+
+  if (!q.data || !form) return <section className="rounded-xl border bg-white p-4 text-sm text-slate-400">Cargando el piloto…</section>;
+  const v = q.data;
+  const st = v.status;
+  const num = (k: keyof PilotSettings, min: number, max: number) => (
+    <input type="number" min={min} max={max} className="input w-20" value={form[k] as number}
+      onChange={(e) => setForm({ ...form, [k]: Number(e.target.value) })} />
+  );
+
+  return (
+    <section className="rounded-xl border bg-white p-4 space-y-3 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="font-semibold">Piloto automático</div>
+        <label className="flex items-center gap-2 text-slate-600">
+          <Switch on={form.enabled} onClick={() => save.mutate({ ...form, enabled: !form.enabled })} />
+          {form.enabled ? 'prendido' : 'apagado'}
+        </label>
+      </div>
+      <p className="text-xs text-slate-500">
+        Cuando la reserva de leads no alcanza para {form.reserveDays} días de envíos, busca solo en Google Places: elige el rubro del
+        nomenclador y la ciudad por lo que viene rindiendo (leads con WhatsApp y respuestas a la línea) y sigue probando ideas nuevas.
+        Una búsqueda cada 12 minutos como mucho, sin repetir rubro × ciudad × término en 4 meses. Los leads se analizan y puntúan
+        solos y la línea outbound de la app les escribe a los mejores.
+      </p>
+
+      <div className="grid gap-1 text-xs text-slate-700">
+        <div>
+          Reserva: <b className={st.pool >= st.target ? 'text-emerald-700' : 'text-amber-700'}>{st.pool}/{st.target}</b> leads
+          (listos o analizándose, puntaje ≥ {st.minScore}{st.requireWhatsapp ? ', WhatsApp verificado' : ''}) ·
+          hoy <b>{st.searchesToday}/{form.dailySearches}</b> búsquedas ({st.foundToday} fichas de Places) ·{' '}
+          {st.lines > 0 ? <>línea: {st.dailyCap} por día</> : <span className="text-amber-700">sin línea outbound de la app todavía (la reserva se arma para 10 por día)</span>}
+        </div>
+        {form.lastNote && <div>Última pasada {ar(form.lastRunAt)}: {form.lastNote}</div>}
+        {v.next && (
+          <div>
+            Próxima idea: <b>"{v.next.term}"</b> en {v.next.zoneLabel} · <span className="font-mono text-slate-400">{v.next.code}</span>{' '}
+            {v.next.description} <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${(FIT[v.next.fit] ?? FIT[1]).cls}`}>{(FIT[v.next.fit] ?? FIT[1]).label}</span>
+          </div>
+        )}
+        <div>Aprendido: la línea le escribió a {v.learnedTotal.contacted} y contestaron {v.learnedTotal.replied}.</div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+        <label className="flex items-center gap-2"><span className="text-slate-600">Búsquedas por día</span>{num('dailySearches', 0, 40)}</label>
+        <label className="flex items-center gap-2"><span className="text-slate-600">Resultados por búsqueda</span>{num('perQuery', 1, 20)}</label>
+        <label className="flex items-center gap-2"><span className="text-slate-600">Días de reserva</span>{num('reserveDays', 1, 14)}</label>
+        <label className="flex items-center gap-2">
+          <span className="text-slate-600">Rubros</span>
+          <select className="input" value={form.minFit} onChange={(e) => setForm({ ...form, minFit: Number(e.target.value) })}>
+            <option value={3}>solo ideas fuertes</option>
+            <option value={2}>ideas buenas y fuertes</option>
+            <option value={1}>también las posibles</option>
+          </select>
+        </label>
+        <label className="flex items-center gap-2 text-slate-600">
+          <Switch on={form.skipOtherApps} onClick={() => setForm({ ...form, skipOtherApps: !form.skipOtherApps })} /> saltear rubros de otras apps
+        </label>
+        <label className="flex items-center gap-2">
+          <span className="text-slate-600">Horario</span>{num('fromHour', 0, 23)}<span>a</span>{num('toHour', 1, 24)}<span className="text-slate-500">h</span>
+        </label>
+      </div>
+      <div>
+        <div className="text-slate-600 mb-1">Ciudades <span className="text-xs text-slate-400">(ninguna marcada = todas)</span></div>
+        <div className="flex flex-wrap gap-1.5">
+          {v.zones.map((z) => (
+            <button key={z.key} type="button"
+              onClick={() => setForm({ ...form, zones: form.zones.includes(z.key) ? form.zones.filter((x) => x !== z.key) : [...form.zones, z.key] })}
+              className={`rounded-full border px-2.5 py-0.5 text-xs ${form.zones.includes(z.key) ? 'bg-slate-800 text-white' : 'bg-white'}`}>
+              {z.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <button className="btn-primary" disabled={save.isPending} onClick={() => save.mutate(form)}>{save.isPending ? 'Guardando…' : 'Guardar'}</button>
+        <button className="btn-secondary" disabled={run.isPending || !form.saved} onClick={() => run.mutate()}
+          title={form.saved ? 'Hace una búsqueda ya (respeta el tope del día)' : 'Primero guardá'}>
+          {run.isPending ? 'Buscando…' : 'Buscar ahora'}
+        </button>
+      </div>
+
+      {v.rubros.length > 0 && (
+        <div className="overflow-x-auto rounded-lg border">
+          <table className="w-full text-xs">
+            <thead className="bg-slate-50 text-left text-slate-500">
+              <tr>
+                <th className="px-2 py-1.5">Rubro</th><th className="px-2 py-1.5">Búsquedas</th><th className="px-2 py-1.5">Leads</th>
+                <th className="px-2 py-1.5">Con WhatsApp</th><th className="px-2 py-1.5">Contactados</th><th className="px-2 py-1.5">Contestaron</th>
+                <th className="px-2 py-1.5">Tasa estimada</th>
+              </tr>
+            </thead>
+            <tbody>
+              {v.rubros.map((r) => (
+                <tr key={r.code} className="border-t">
+                  <td className="px-2 py-1.5 max-w-[22rem] truncate" title={r.description ?? ''}>
+                    <span className="font-mono text-slate-400">{r.code}</span> {r.description}
+                  </td>
+                  <td className="px-2 py-1.5 tabular-nums">{r.searches}</td>
+                  <td className="px-2 py-1.5 tabular-nums">{r.leads}</td>
+                  <td className="px-2 py-1.5 tabular-nums">{r.reachable}</td>
+                  <td className="px-2 py-1.5 tabular-nums">{r.contacted}</td>
+                  <td className="px-2 py-1.5 tabular-nums">{r.replied}</td>
+                  <td className="px-2 py-1.5 tabular-nums">{Math.round(r.estimatedRate * 100)}%</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {v.recent.length > 0 && (
+        <details>
+          <summary className="cursor-pointer text-xs text-slate-500">Últimas búsquedas</summary>
+          <div className="mt-1 space-y-0.5 text-xs text-slate-600">
+            {v.recent.map((r, i) => (
+              <div key={i}>
+                {ar(r.createdAt)} · {r.auto ? 'piloto' : 'a mano'} · "{r.term}" en {r.zone}
+                {r.arcaCode && <> · <span className="font-mono text-slate-400">{r.arcaCode}</span></>} → {r.created} nuevos de {r.found}
+                {' '}({r.duplicates} repetidos, {r.discarded} descartados)
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
+    </section>
+  );
+}
+
 export function BuscarProspectos() {
   const qc = useQueryClient();
   const info = useInfo();
@@ -537,6 +717,8 @@ export function BuscarProspectos() {
           automático no los toca y no les sale la cadencia de siempre) y se puntúan solos. Los repetidos se saltean.
         </p>
       </div>
+
+      {isArca && <PilotoAutomatico productKey={productKey} />}
 
       <section className="rounded-xl border bg-white p-4 space-y-4 text-sm">
         <label className="flex items-center gap-2">

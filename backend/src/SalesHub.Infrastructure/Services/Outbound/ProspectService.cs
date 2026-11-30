@@ -39,9 +39,11 @@ public class ProspectService
     /// una actividad del nomenclador de ARCA: se busca con <see cref="ArcaSearchTerms"/> y cada lead entra con
     /// ese código (regla "captura:", el clasificador automático no lo pisa). <paramref name="customTerms"/>
     /// reemplaza lo que se escribe en Maps para ese código (solo con <paramref name="arcaCode"/>).
+    /// Cada término queda anotado en <see cref="ProspectSearch"/> (lo que aprende el piloto automático);
+    /// <paramref name="auto"/> = la lanzó el piloto.
     /// </summary>
     public async Task<SearchResult> SearchAsync(string productKey, string? rubroKey, string zoneKey, int perQuery,
-        string? arcaCode, IReadOnlyList<string>? customTerms, CancellationToken ct)
+        string? arcaCode, IReadOnlyList<string>? customTerms, CancellationToken ct, bool auto = false)
     {
         var product = await _db.Products.FirstOrDefaultAsync(p => p.ProductKey == productKey, ct)
             ?? throw new ArgumentException("Esa app no existe.");
@@ -82,14 +84,21 @@ public class ProspectService
         foreach (var term in searchTerms)
         {
             queries++;
+            var log = new ProspectSearch
+            {
+                ProductKey = product.ProductKey, ArcaCode = arca?.Code, RubroKey = arca is null ? rubroKey : null,
+                ZoneKey = zone.Key, Term = term.Length <= 120 ? term : term[..120], PerQuery = perQuery, Auto = auto,
+            };
+            _db.ProspectSearches.Add(log);
             var res = await _places.RunAsync(new SourceRunRequest(product, zone.SearchCity, zone.SearchProvince, term, perQuery), ct);
             foreach (var lead in res.Leads)
             {
                 found++;
+                log.Found++;
                 lead.WhatsappPhone = _phone.NormalizeBusiness(lead.RawPhone, product.PhonePrefix);
                 lead.Types = TypesFrom(lead.RawDataJson);
 
-                if (!Usable(lead)) { discarded++; continue; }
+                if (!Usable(lead)) { discarded++; log.Discarded++; continue; }
 
                 var phone = lead.WhatsappPhone;
                 var placeId = lead.PlaceId;
@@ -97,7 +106,7 @@ public class ProspectService
                           || (placeId is not null && !seenPlaces.Add(placeId))
                           || (phone is not null && await _db.Leads.AnyAsync(l => (anyApp || l.ProductKey == product.ProductKey) && l.WhatsappPhone == phone, ct))
                           || (placeId is not null && await _db.Leads.AnyAsync(l => (anyApp || l.ProductKey == product.ProductKey) && l.PlaceId == placeId, ct));
-                if (exists) { dup++; continue; }
+                if (exists) { dup++; log.Duplicates++; continue; }
 
                 lead.Id = Guid.NewGuid();
                 lead.Product = product;
@@ -116,6 +125,7 @@ public class ProspectService
                 ProspectEnricher.Rescore(lead, batch);
                 _db.Leads.Add(lead);
                 created++;
+                log.Created++;
             }
         }
         await _db.SaveChangesAsync(ct);

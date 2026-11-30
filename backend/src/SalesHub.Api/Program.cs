@@ -59,6 +59,7 @@ if ((Environment.GetEnvironmentVariable("SALESHUB_RUN_WORKERS") ?? "false") == "
     builder.Services.AddHostedService<LeadEntryReportWorker>();            // reporte diario por WhatsApp: leads que entraron a cada teléfono (config en /entradas)
     builder.Services.AddHostedService<RemarketingWorker>();                // remarketing con tope por línea por día (config en /remarketing, arranca apagado)
     builder.Services.AddHostedService<OutboundWorker>();                   // línea outbound: nutre/puntúa leads y manda al mejor, tope de contactos nuevos por día por línea (Leads → Línea outbound)
+    builder.Services.AddHostedService<ProspectAutopilotWorker>();          // piloto automático del outbound (EFCloud): busca solo en Places por rubro ARCA × ciudad y aprende de las respuestas (Leads → Buscar)
     builder.Services.AddHostedService<VideoCampaignWorker>();               // campañas con video (Marketing → Campaña con video), arrancan en borrador
     builder.Services.AddHostedService<LineHistoryImportWorker>();          // historial de un teléfono recién escaneado ("cargar para atrás" en /devices)
     builder.Services.AddHostedService<AudiencePlacesWorker>();             // públicos: lo que la extensión no encontró → Google Places solo, tope Audience:PlacesDailyMax (100/día)

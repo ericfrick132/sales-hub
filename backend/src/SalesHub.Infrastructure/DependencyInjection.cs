@@ -155,6 +155,7 @@ public static class DependencyInjection
         // Línea outbound: puntaje de prospecto, búsqueda por rubro × zona y envío con tope de contactos nuevos por día.
         services.AddHttpClient<Services.Outbound.ProspectEnricher>();
         services.AddScoped<Services.Outbound.ProspectService>();
+        services.AddScoped<Services.Outbound.ProspectAutopilotService>();
         services.AddScoped<Services.Outbound.OutboundService>();
         services.AddSingleton<ChatHistoryImporter>();          // chats de Evolution → ingest (sync periódico + historial de un teléfono nuevo)            // leads que entraron a cada teléfono (gráfico + reporte diario)
         services.AddScoped<MetaAdsSyncService>();         // anuncios de Meta → meta_ads (rubro/ángulo por anuncio para el guion)

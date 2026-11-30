@@ -4973,6 +4973,144 @@ namespace SalesHub.Infrastructure.Persistence.Migrations
                     b.ToTable("promo_events", (string)null);
                 });
 
+            modelBuilder.Entity("SalesHub.Core.Domain.Entities.ProspectAutopilot", b =>
+                {
+                    b.Property<string>("ProductKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("product_key");
+
+                    b.Property<int>("DailySearches")
+                        .HasColumnType("integer")
+                        .HasColumnName("daily_searches");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.Property<int>("FromHour")
+                        .HasColumnType("integer")
+                        .HasColumnName("from_hour");
+
+                    b.Property<string>("LastNote")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("last_note");
+
+                    b.Property<DateTimeOffset?>("LastRunAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_run_at");
+
+                    b.Property<int>("MinFit")
+                        .HasColumnType("integer")
+                        .HasColumnName("min_fit");
+
+                    b.Property<int>("PerQuery")
+                        .HasColumnType("integer")
+                        .HasColumnName("per_query");
+
+                    b.Property<int>("ReserveDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("reserve_days");
+
+                    b.Property<bool>("SkipOtherApps")
+                        .HasColumnType("boolean")
+                        .HasColumnName("skip_other_apps");
+
+                    b.Property<int>("ToHour")
+                        .HasColumnType("integer")
+                        .HasColumnName("to_hour");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<List<string>>("Zones")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("zones");
+
+                    b.HasKey("ProductKey")
+                        .HasName("pk_prospect_autopilots");
+
+                    b.ToTable("prospect_autopilots", (string)null);
+                });
+
+            modelBuilder.Entity("SalesHub.Core.Domain.Entities.ProspectSearch", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ArcaCode")
+                        .HasMaxLength(6)
+                        .HasColumnType("character varying(6)")
+                        .HasColumnName("arca_code");
+
+                    b.Property<bool>("Auto")
+                        .HasColumnType("boolean")
+                        .HasColumnName("auto");
+
+                    b.Property<int>("Created")
+                        .HasColumnType("integer")
+                        .HasColumnName("created");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("Discarded")
+                        .HasColumnType("integer")
+                        .HasColumnName("discarded");
+
+                    b.Property<int>("Duplicates")
+                        .HasColumnType("integer")
+                        .HasColumnName("duplicates");
+
+                    b.Property<int>("Found")
+                        .HasColumnType("integer")
+                        .HasColumnName("found");
+
+                    b.Property<int>("PerQuery")
+                        .HasColumnType("integer")
+                        .HasColumnName("per_query");
+
+                    b.Property<string>("ProductKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("product_key");
+
+                    b.Property<string>("RubroKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("rubro_key");
+
+                    b.Property<string>("Term")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("term");
+
+                    b.Property<string>("ZoneKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("zone_key");
+
+                    b.HasKey("Id")
+                        .HasName("pk_prospect_searches");
+
+                    b.HasIndex("ProductKey", "ArcaCode")
+                        .HasDatabaseName("ix_prospect_searches_product_key_arca_code");
+
+                    b.HasIndex("ProductKey", "CreatedAt")
+                        .HasDatabaseName("ix_prospect_searches_product_key_created_at");
+
+                    b.ToTable("prospect_searches", (string)null);
+                });
+
             modelBuilder.Entity("SalesHub.Core.Domain.Entities.RemarketingAttempt", b =>
                 {
                     b.Property<Guid>("Id")
