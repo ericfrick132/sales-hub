@@ -19,6 +19,9 @@ public class GoogleCalendarClient
 {
     public const string Scope = "openid email https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.freebusy";
 
+    /// <summary>Invitados fijos de toda demo, además del lead (pedido de Eric 30/11: Mateo y Eric en todas las Meet).</summary>
+    public static readonly string[] AlwaysInvite = { "mateozanone213@gmail.com", "eric.frick@efcloud.tech" };
+
     private readonly HttpClient _http;
     private readonly ApplicationDbContext _db;
     private readonly GoogleOptions _opts;
@@ -217,7 +220,11 @@ public class GoogleCalendarClient
                 description,
                 start = new { dateTime = start.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ"), timeZone = "America/Argentina/Buenos_Aires" },
                 end = new { dateTime = end.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ"), timeZone = "America/Argentina/Buenos_Aires" },
-                attendees = new[] { new { email = attendeeEmail } },
+                attendees = AlwaysInvite.Prepend(attendeeEmail)
+                    .Where(e => !string.IsNullOrWhiteSpace(e))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Select(e => new { email = e })
+                    .ToArray(),
                 conferenceData = new { createRequest = new { requestId = Guid.NewGuid().ToString("N"), conferenceSolutionKey = new { type = "hangoutsMeet" } } },
                 reminders = new { useDefault = true },
             });
