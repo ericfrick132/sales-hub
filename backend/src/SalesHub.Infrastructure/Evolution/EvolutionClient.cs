@@ -17,6 +17,39 @@ public class EvolutionClient : IEvolutionClient
     private readonly ILogger<EvolutionClient> _log;
     private readonly Services.ListenOnlyLines _listenOnly;
 
+    /// <summary>
+    /// Para mandar audios y archivos, que tardan mucho más que el corte normal: con la nota de voz
+    /// Evolution re-encodea con ffmpeg y la sube a WhatsApp ANTES de contestar (visto 33 s el
+    /// 30/11/2026). Con los 15 s de siempre, el envío se cortaba de nuestro lado pero salía igual:
+    /// el chat lo marcaba fallido. El corte de cada pedido lo pone MediaTimeoutSeconds.
+    /// </summary>
+    private static readonly HttpClient SlowHttp = new(new SocketsHttpHandler
+    {
+        PooledConnectionLifetime = TimeSpan.FromMinutes(5)
+    }) { Timeout = Timeout.InfiniteTimeSpan };
+
+    private async Task<HttpResponseMessage> PostSlowAsync(string path, object body, CancellationToken ct)
+    {
+        var seconds = Math.Max(_opts.TimeoutSeconds, _opts.MediaTimeoutSeconds);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(TimeSpan.FromSeconds(seconds));
+        using var req = new HttpRequestMessage(HttpMethod.Post, new Uri(_http.BaseAddress!, path))
+        {
+            Content = JsonContent.Create(body)
+        };
+        req.Headers.Add("apikey", _opts.ApiKey);
+        try
+        {
+            var resp = await SlowHttp.SendAsync(req, cts.Token);
+            await resp.Content.LoadIntoBufferAsync();
+            return resp;
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new TimeoutException($"Evolution no contesto {path} en {seconds} s");
+        }
+    }
+
     public EvolutionClient(HttpClient http, IOptions<EvolutionOptions> opts, ILogger<EvolutionClient> log,
         Services.ListenOnlyLines listenOnly)
     {
@@ -434,7 +467,7 @@ public class EvolutionClient : IEvolutionClient
             encoding = true,
             delay = 0
         };
-        var resp = await _http.PostAsJsonAsync($"message/sendWhatsAppAudio/{Uri.EscapeDataString(instanceName)}", body, ct);
+        using var resp = await PostSlowAsync($"message/sendWhatsAppAudio/{Uri.EscapeDataString(instanceName)}", body, ct);
         if (!resp.IsSuccessStatusCode)
         {
             var txt = await resp.Content.ReadAsStringAsync(ct);
@@ -602,7 +635,7 @@ public class EvolutionClient : IEvolutionClient
             media = Convert.ToBase64String(content),
             fileName
         };
-        var resp = await _http.PostAsJsonAsync($"message/sendMedia/{Uri.EscapeDataString(instanceName)}", body, ct);
+        using var resp = await PostSlowAsync($"message/sendMedia/{Uri.EscapeDataString(instanceName)}", body, ct);
         if (!resp.IsSuccessStatusCode)
         {
             var txt = await resp.Content.ReadAsStringAsync(ct);

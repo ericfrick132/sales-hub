@@ -33,6 +33,7 @@ public class ConversationService
     private readonly SellerLineSender _lineSender;
     private readonly IAdminAlerter _alerter;
     private readonly Outbound.OutboundService _outbound;
+    private readonly IPhoneNormalizer _phones;
     private readonly ILogger<ConversationService> _log;
     private static readonly Regex NonDigit = new(@"\D", RegexOptions.Compiled);
 
@@ -53,9 +54,10 @@ public class ConversationService
     public ConversationService(ApplicationDbContext db, IEvolutionClient evo, ILeadAssigner assigner,
         TakeoverSignal takeover, PitchEngine pitch, RemarketingService remarketing, IntentClassifier intents,
         MetaAdsSyncService metaAds, VideoCampaignService videoCampaigns, InstagramMessengerClient ig,
-        SellerLineSender lineSender, IAdminAlerter alerter, Outbound.OutboundService outbound, ILogger<ConversationService> log)
+        SellerLineSender lineSender, IAdminAlerter alerter, Outbound.OutboundService outbound, IPhoneNormalizer phones,
+        ILogger<ConversationService> log)
     {
-        _ig = ig; _lineSender = lineSender; _alerter = alerter; _outbound = outbound;
+        _ig = ig; _lineSender = lineSender; _alerter = alerter; _outbound = outbound; _phones = phones;
         _db = db; _evo = evo; _assigner = assigner; _takeover = takeover; _pitch = pitch; _remarketing = remarketing;
         _videoCampaigns = videoCampaigns;
         _intents = intents; _metaAds = metaAds; _log = log;
@@ -887,14 +889,20 @@ public class ConversationService
     {
         var msg = await SendOutboundAsync(leadId, "[audio]", async (instance, phone) =>
         {
-            try
+            byte[]? ogg = null;
+            try { ogg = (await _evo.PrepareVoiceNoteAsync(content, ct)).OggBytes; }
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                var prep = await _evo.PrepareVoiceNoteAsync(content, ct);
-                if (await _evo.SendPreparedVoiceNoteAsync(instance, phone, prep.OggBytes, ct)) return true;
+                _log.LogWarning(ex, "Chat: no se pudo preparar {File} como nota de voz; va como archivo", fileName);
             }
-            catch (Exception ex)
+            // Solo va como archivo si Evolution RECHAZÓ la nota de voz. Si el pedido se cortó o
+            // falló a mitad de camino (excepción), Evolution suele terminar de mandarla igual: el
+            // 30/11/2026 el lead recibió el audio dos veces (nota de voz + archivo) y el chat lo
+            // marcó fallido. La excepción sube y SendOutboundAsync lo marca fallido sin duplicar.
+            if (ogg is not null)
             {
-                _log.LogWarning(ex, "Chat: no se pudo mandar {File} como nota de voz; va como archivo", fileName);
+                if (await _evo.SendPreparedVoiceNoteAsync(instance, phone, ogg, ct)) return true;
+                _log.LogWarning("Chat: Evolution rechazó {File} como nota de voz; va como archivo", fileName);
             }
             return await _evo.SendMediaAsync(instance, phone, content, mimeType, fileName, null, ct);
         }, ct, viaInstance);
@@ -1206,8 +1214,15 @@ public class ConversationService
         lead.AiSuggestedReplyAt = null;
         await _db.SaveChangesAsync(ct);
 
+        // Teléfono guardado sin código de país (los que empujan las apps: "1139536759"): así
+        // WhatsApp lo toma como un número de otro país y rechaza el envío. Todos los productos son
+        // de Argentina: se manda al 549 + número. Lo que no tiene forma de celular argentino va tal cual.
+        var to = lead.WhatsappPhone;
+        var digits = NonDigit.Replace(to, "");
+        if (!digits.StartsWith("54")) to = _phones.NormalizeArStrict(digits) ?? to;
+
         bool ok;
-        try { ok = await send(sendInstanceName, lead.WhatsappPhone); }
+        try { ok = await send(sendInstanceName, to); }
         catch (Exception ex)
         {
             _log.LogWarning(ex, "Envío desde el chat a lead {Lead} falló", lead.Id);
