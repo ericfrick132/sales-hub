@@ -35,6 +35,11 @@ public class GoogleCalendarController : ControllerBase
         });
     }
 
+    private static readonly System.Text.RegularExpressions.Regex ClientIdRx =
+        new(@"^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$", System.Text.RegularExpressions.RegexOptions.Compiled);
+    private static readonly System.Text.RegularExpressions.Regex ClientSecretRx =
+        new(@"^(GOCSPX-[A-Za-z0-9_-]{20,}|[A-Za-z0-9_-]{24,})$", System.Text.RegularExpressions.RegexOptions.Compiled);
+
     public record SettingsDto(string? ClientId, string? ClientSecret, int? StartHour, int? EndHour, string? Days,
         int? SlotMinutes, int? MinNoticeMinutes);
 
@@ -43,6 +48,12 @@ public class GoogleCalendarController : ControllerBase
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> Save([FromBody] SettingsDto dto, CancellationToken ct)
     {
+        // Chrome autocompletaba estos campos con el mail y la contraseña guardados de sales-hub (30/11/2026):
+        // solo se acepta lo que tiene forma de cliente OAuth de Google.
+        if (!string.IsNullOrWhiteSpace(dto.ClientId) && !ClientIdRx.IsMatch(dto.ClientId.Trim()))
+            return BadRequest(new { error = "El Client ID no tiene forma de cliente de Google (termina en .apps.googleusercontent.com)." });
+        if (!string.IsNullOrWhiteSpace(dto.ClientSecret) && !ClientSecretRx.IsMatch(dto.ClientSecret.Trim()))
+            return BadRequest(new { error = "El Client secret no tiene forma de secreto de Google (GOCSPX-...). ¿Se autocompletó una contraseña?" });
         var s = await _calendar.GetSettingsAsync(ct);
         if (!string.IsNullOrWhiteSpace(dto.ClientId)) s.ClientId = dto.ClientId.Trim();
         if (!string.IsNullOrWhiteSpace(dto.ClientSecret)) s.ClientSecret = dto.ClientSecret.Trim();

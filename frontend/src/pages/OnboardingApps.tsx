@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, type ReactNode } from 'react';
+import { useState, useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { api } from '../lib/api';
@@ -499,8 +499,12 @@ function GoogleCalendarPanel() {
             Cliente OAuth de Google Cloud (tipo "Aplicación web", URI de redirección <code>{s.redirectUri}</code>).
           </div>
           <div className="grid gap-2 sm:grid-cols-2">
-            <input className="input w-full" placeholder="Client ID" value={clientId} onChange={(e) => setClientId(e.target.value)} />
-            <input className="input w-full" placeholder="Client secret" type="password" value={clientSecret} onChange={(e) => setClientSecret(e.target.value)} />
+            {/* Sin autocompletar: Chrome lo toma como login y mete el mail y la contraseña guardados de sales-hub (pasó el 30/11/2026). */}
+            <input className="input w-full" placeholder="Client ID" name="gcal-client-id" autoComplete="off" data-1p-ignore data-lpignore="true"
+              value={clientId} onChange={(e) => setClientId(e.target.value.trim())} />
+            <input className="input w-full" placeholder="Client secret (GOCSPX-...)" type="text" name="gcal-client-secret" autoComplete="off" spellCheck={false}
+              data-1p-ignore data-lpignore="true" style={{ WebkitTextSecurity: 'disc' } as CSSProperties}
+              value={clientSecret} onChange={(e) => setClientSecret(e.target.value.trim())} />
           </div>
           <button type="button" className="btn-secondary" disabled={!clientId || !clientSecret}
             onClick={() => saveSettings({ clientId, clientSecret })}>Guardar cliente</button>
