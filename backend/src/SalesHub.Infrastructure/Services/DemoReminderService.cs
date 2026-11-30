@@ -11,8 +11,9 @@ namespace SalesHub.Infrastructure.Services;
 
 /// <summary>
 /// Recordatorios por WhatsApp antes de la demo (Eric, 30/11/2026: "escribirle 1 hora antes de la meet y
-/// luego 10 minutos antes"). Solo para demos con Meet (<see cref="Core.Domain.Entities.Lead.DemoMeetUrl"/>):
-/// el link no va por WhatsApp (ban de links), el mensaje lo manda a la invitación que le llegó al mail.
+/// luego 10 minutos antes"). Solo para demos con Meet (<see cref="Core.Domain.Entities.Lead.DemoMeetUrl"/>).
+/// El de 1 hora lo manda a la invitación del mail; el de 10 minutos lleva el link del Meet (Eric, 30/11/2026:
+/// "que le mande el link"), aunque WhatsApp tenga restringidos los links desde el ban de julio.
 ///
 /// Salen por la línea donde vive la charla, igual que una respuesta escrita a mano en el chat (sin la cola
 /// humanizada: un recordatorio que sale tarde no sirve). Cada uno se marca con el horario de la demo antes
@@ -47,7 +48,7 @@ public class DemoReminderService
     }
 
     /// <summary>El texto (sin tildes, emojis ni signos de apertura: regla del copy de WhatsApp).</summary>
-    public static string Text(Kind kind, string? firstName, DateTimeOffset slot, DateTimeOffset now, string productKey)
+    public static string Text(Kind kind, string? firstName, DateTimeOffset slot, DateTimeOffset now, string productKey, string meetUrl)
     {
         var name = Plain(firstName);
         var app = DemoScheduling.AppName(productKey);
@@ -55,8 +56,7 @@ public class DemoReminderService
             return $"hola{(name.Length == 0 ? "" : " " + name)}! te recuerdo que hoy a las {DemoScheduling.SayHour(slot)} " +
                    $"tenemos la videollamada para ver {app}. el link esta en la invitacion que te llego al mail";
         var minutes = Math.Clamp((int)Math.Ceiling((slot - now).TotalMinutes), 2, 10);
-        return $"{(name.Length == 0 ? "hola" : name)}, en {minutes} minutos arrancamos. " +
-               "entra con el link de la invitacion que te llego al mail, te espero";
+        return $"{(name.Length == 0 ? "hola" : name)}, en {minutes} minutos arrancamos, te espero aca: {meetUrl}";
     }
 
     /// <summary>Manda los recordatorios que tocan ahora. Devuelve cuántos salieron.</summary>
@@ -69,7 +69,7 @@ public class DemoReminderService
             .Where(l => l.DemoScheduledAt != null && l.DemoScheduledAt > from && l.DemoScheduledAt <= until
                         && l.DemoMeetUrl != null && l.WhatsappPhone != null && l.WhatsappPhone != ""
                         && l.Status != LeadStatus.Lost && l.Status != LeadStatus.Blocked && l.Status != LeadStatus.NoWhatsApp)
-            .Select(l => new { l.Id, l.Name, l.Source, l.ProductKey, l.WhatsappPhone, l.SellerId,
+            .Select(l => new { l.Id, l.Name, l.Source, l.ProductKey, l.WhatsappPhone, l.SellerId, MeetUrl = l.DemoMeetUrl!,
                 Slot = l.DemoScheduledAt!.Value, l.DemoReminder1hFor, l.DemoReminder10mFor })
             .ToListAsync(ct);
 
@@ -93,7 +93,7 @@ public class DemoReminderService
             var first = MessageRenderer.FirstName(contact);
             if (first.Length == 0 && c.Source == LeadSource.LandingForm) first = MessageRenderer.FirstName(c.Name);
 
-            var text = Text(kind, first, c.Slot, now, c.ProductKey);
+            var text = Text(kind, first, c.Slot, now, c.ProductKey, c.MeetUrl);
             var label = kind == Kind.Hour ? "de 1 hora" : "de 10 minutos";
             string? problem = null;
             try
