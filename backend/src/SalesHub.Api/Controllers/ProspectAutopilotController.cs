@@ -10,8 +10,8 @@ namespace SalesHub.Api.Controllers;
 
 /// <summary>
 /// Piloto automático del outbound (Leads → Buscar, hoy EFCloud). Solo admin.
-///   GET  api/outbound/autopilot/{app}        config + estado (reserva, búsquedas de hoy) + próxima idea + lo aprendido por rubro + últimas búsquedas
-///   PUT  api/outbound/autopilot/{app}        guarda la config (prender/apagar, búsquedas por día, días de reserva...)
+///   GET  api/outbound/autopilot/{app}        config + estado (esperando a la línea, búsquedas de hoy) + próxima idea + lo aprendido por rubro + últimas búsquedas
+///   PUT  api/outbound/autopilot/{app}        guarda la config (prender/apagar, búsquedas por día, rubros, ciudades...)
 ///   POST api/outbound/autopilot/{app}/run    busca ya una vez (respeta el tope del día)
 /// </summary>
 [ApiController]
@@ -27,7 +27,7 @@ public class ProspectAutopilotController : ControllerBase
         _db = db; _pilot = pilot;
     }
 
-    public record SaveRequest(bool Enabled, int DailySearches, int PerQuery, int ReserveDays, int MinFit, bool SkipOtherApps,
+    public record SaveRequest(bool Enabled, int DailySearches, int PerQuery, int MinFit, bool SkipOtherApps,
         List<string>? Zones, int FromHour = 9, int ToHour = 21);
 
     [HttpGet("{productKey}")]
@@ -47,7 +47,6 @@ public class ProspectAutopilotController : ControllerBase
         pilot.Enabled = req.Enabled;
         pilot.DailySearches = Math.Clamp(req.DailySearches, 0, 40);
         pilot.PerQuery = Math.Clamp(req.PerQuery, 1, 20);
-        pilot.ReserveDays = Math.Clamp(req.ReserveDays, 1, 14);
         pilot.MinFit = Math.Clamp(req.MinFit, 1, 3);
         pilot.SkipOtherApps = req.SkipOtherApps;
         pilot.Zones = (req.Zones ?? new()).Where(valid.Contains).Distinct().ToList();
@@ -138,7 +137,7 @@ public class ProspectAutopilotController : ControllerBase
         {
             settings = new
             {
-                pilot.ProductKey, pilot.Enabled, pilot.DailySearches, pilot.PerQuery, pilot.ReserveDays, pilot.MinFit,
+                pilot.ProductKey, pilot.Enabled, pilot.DailySearches, pilot.PerQuery, pilot.MinFit,
                 pilot.SkipOtherApps, pilot.Zones, pilot.FromHour, pilot.ToHour, pilot.LastRunAt, pilot.LastNote,
                 saved = await _db.ProspectAutopilots.AnyAsync(p => p.ProductKey == productKey, ct),
             },

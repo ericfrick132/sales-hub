@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using SalesHub.Core.Domain.Entities;
@@ -10,8 +11,8 @@ namespace SalesHub.Infrastructure.Services.Outbound;
 
 /// <summary>
 /// Piloto automático del outbound (<see cref="ProspectAutopilot"/>, hoy EFCloud). En cada pasada:
-///   1. Si la reserva de leads para la línea (listos o por analizar, con puntaje suficiente) no alcanza para
-///      <see cref="ProspectAutopilot.ReserveDays"/> días de envíos y quedan búsquedas en el día, hace UNA búsqueda.
+///   1. Si está en horario y quedan búsquedas en el día, hace UNA búsqueda (primero busca, después califica: Eric
+///      30/11/2026). No espera a que falten leads: cuantos más hay, mejor elige la línea a quién escribirle.
 ///   2. Elige el rubro del nomenclador por muestreo de Thompson: valor = tasa de respuesta del rubro (lo aprendido
 ///      de la línea, <see cref="ProspectLearning"/>, arrancando por lo esperado para su nivel de idea) × leads
 ///      alcanzables que trae cada búsqueda en ese rubro. Los rubros con pocos datos salen a veces igual: así prueba
@@ -38,8 +39,14 @@ public class ProspectAutopilotService
     private const double PriorYieldCurated = 1.5, PriorYieldDerived = 0.4, PriorYieldWeight = 2;
     /// <summary>Recién al día una búsqueda cuenta para el rendimiento (antes sus leads todavía no se analizaron).</summary>
     private static readonly TimeSpan Settle = TimeSpan.FromDays(1);
-    /// <summary>Sin línea outbound todavía, la reserva se arma como si mandara esto por día.</summary>
+    /// <summary>Sin línea outbound todavía, se informa como si mandara esto por día.</summary>
     private const int DefaultDailyCap = 10;
+    /// <summary>
+    /// Cada cuánto se recalcula el puntaje de los leads pendientes de la app: así lo aprendido de las respuestas
+    /// (parte "cómo responde el rubro") reordena también a los que ya estaban cargados, no solo a los nuevos.
+    /// </summary>
+    private static readonly TimeSpan RescoreEvery = TimeSpan.FromHours(1);
+    private static readonly ConcurrentDictionary<string, DateTimeOffset> LastRescore = new();
 
     public ProspectAutopilotService(ApplicationDbContext db, ProspectService prospects, ILogger<ProspectAutopilotService> log)
     {
@@ -48,7 +55,8 @@ public class ProspectAutopilotService
 
     public static IEnumerable<ProspectScorer.Zone> AllZones => ProspectScorer.Zones.Concat(ProspectScorer.Cities);
 
-    public sealed record Status(int SearchesToday, int FoundToday, int Pool, int Target, int DailyCap, int MinScore,
+    /// <summary>Waiting = leads esperando a la línea (analizados o analizándose, con puntaje suficiente).</summary>
+    public sealed record Status(int SearchesToday, int FoundToday, int Waiting, int DailyCap, int MinScore,
         bool RequireWhatsapp, int Lines);
 
     public sealed record Pick(string Code, string Description, int Fit, string ZoneKey, string ZoneLabel, string Term);
@@ -60,6 +68,13 @@ public class ProspectAutopilotService
         {
             try
             {
+                var now = DateTimeOffset.UtcNow;
+                if (!LastRescore.TryGetValue(pilot.ProductKey, out var lastRescore) || lastRescore < now - RescoreEvery)
+                {
+                    var n = await _prospects.RescoreAllAsync(pilot.ProductKey, ct);
+                    LastRescore[pilot.ProductKey] = now;
+                    _log.LogInformation("Piloto {Product}: {N} leads recalculados con lo aprendido", pilot.ProductKey, n);
+                }
                 var note = await RunAsync(pilot, force: false, ct);
                 if (note is not null) pilot.LastNote = note.Length <= 300 ? note : note[..300];
             }
@@ -76,8 +91,8 @@ public class ProspectAutopilotService
 
     /// <summary>
     /// Una pasada del piloto. Devuelve la nota de lo que hizo (null = nada que contar, ej. esperando el espaciado).
-    /// <paramref name="force"/> ("buscar ahora" desde Leads → Buscar): busca aunque esté fuera de horario, la
-    /// reserva esté llena o la última búsqueda sea reciente; el tope de búsquedas del día se respeta igual.
+    /// <paramref name="force"/> ("buscar ahora" desde Leads → Buscar): busca aunque esté fuera de horario o la
+    /// última búsqueda sea reciente; el tope de búsquedas del día se respeta igual.
     /// </summary>
     public async Task<string?> RunAsync(ProspectAutopilot pilot, bool force, CancellationToken ct)
     {
@@ -87,7 +102,6 @@ public class ProspectAutopilotService
 
         var st = await StatusAsync(pilot, ct);
         if (st.SearchesToday >= pilot.DailySearches) return $"ya hizo las {pilot.DailySearches} búsquedas de hoy";
-        if (!force && st.Pool >= st.Target) return $"reserva llena: {st.Pool} leads para {st.Target} ({pilot.ReserveDays} días × {st.DailyCap} por día)";
 
         if (!force)
         {
@@ -104,7 +118,7 @@ public class ProspectAutopilotService
         _log.LogInformation("Piloto {Product}: \"{Term}\" en {Zone} (ARCA {Code}) → {Created} nuevos de {Found}",
             pilot.ProductKey, pick.Term, pick.ZoneKey, pick.Code, res.Created, res.Found);
         return $"buscó \"{pick.Term}\" en {pick.ZoneLabel} (ARCA {pick.Code}): {res.Created} nuevos de {res.Found} " +
-               $"({res.Duplicates} repetidos, {res.Discarded} descartados) · reserva {st.Pool + res.Created}/{st.Target}";
+               $"({res.Duplicates} repetidos, {res.Discarded} descartados)";
     }
 
     public async Task<Status> StatusAsync(ProspectAutopilot pilot, CancellationToken ct)
@@ -125,14 +139,14 @@ public class ProspectAutopilotService
             .GroupBy(_ => 1).Select(g => new { N = g.Count(), Found = g.Sum(s => s.Found) })
             .FirstOrDefaultAsync(ct);
 
-        // Reserva: los que la línea podría contactar (o que todavía se están analizando) con puntaje suficiente.
-        var pool = await OutboundService.EligibleQuery(_db)
+        // Esperando: los que la línea podría contactar (o que todavía se están analizando) con puntaje suficiente.
+        var waiting = await OutboundService.EligibleQuery(_db)
             .Where(l => l.ProductKey == p && l.Tags.Contains(OutboundService.ReservedTag) && l.ProspectScore >= minScore
                 && (!requireWa || l.PhoneOrigin == "whatsapp-publicado" || l.PhoneOrigin == "whatsapp-instagram"
                     || l.ProspectEnrichedAt == null || l.InstagramCheckedAt == null))
             .CountAsync(ct);
 
-        return new Status(today?.N ?? 0, today?.Found ?? 0, pool, cap * Math.Max(1, pilot.ReserveDays), cap, minScore,
+        return new Status(today?.N ?? 0, today?.Found ?? 0, waiting, cap, minScore,
             requireWa, lines.Count);
     }
 

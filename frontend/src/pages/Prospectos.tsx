@@ -451,12 +451,12 @@ function ArcaPicker({ items, selected, onChange, overrides, onOverride }: {
 // ─── Piloto automático (EFCloud) ──────────────────────────────────────────────────────
 
 type PilotSettings = {
-  productKey: string; enabled: boolean; dailySearches: number; perQuery: number; reserveDays: number; minFit: number;
+  productKey: string; enabled: boolean; dailySearches: number; perQuery: number; minFit: number;
   skipOtherApps: boolean; zones: string[]; fromHour: number; toHour: number; lastRunAt: string | null; lastNote: string | null; saved: boolean;
 };
 type PilotView = {
   settings: PilotSettings;
-  status: { searchesToday: number; foundToday: number; pool: number; target: number; dailyCap: number; minScore: number; requireWhatsapp: boolean; lines: number };
+  status: { searchesToday: number; foundToday: number; waiting: number; dailyCap: number; minScore: number; requireWhatsapp: boolean; lines: number };
   next: { code: string; description: string; fit: number; zoneKey: string; zoneLabel: string; term: string } | null;
   rubros: {
     code: string; description: string | null; fit: number; searches: number; found: number; leads: number; reachable: number;
@@ -472,8 +472,8 @@ type PilotView = {
 
 /**
  * Piloto automático del outbound (Eric 30/11/2026: "que corra en automático, que se auto-mejore y que empiece a
- * enviar"): busca solo en Places cuando la reserva de leads no alcanza, eligiendo rubro del nomenclador y ciudad
- * por lo que viene rindiendo, y la línea outbound les escribe a los mejores.
+ * enviar"; "primero busca y después califica"): busca solo en Places todos los días hasta el tope, eligiendo rubro
+ * del nomenclador y ciudad por lo que viene rindiendo; el puntaje ordena y la línea outbound les escribe a los mejores.
  */
 function PilotoAutomatico({ productKey }: { productKey: string }) {
   const qc = useQueryClient();
@@ -519,18 +519,18 @@ function PilotoAutomatico({ productKey }: { productKey: string }) {
         </label>
       </div>
       <p className="text-xs text-slate-500">
-        Cuando la reserva de leads no alcanza para {form.reserveDays} días de envíos, busca solo en Google Places: elige el rubro del
-        nomenclador y la ciudad por lo que viene rindiendo (leads con WhatsApp y respuestas a la línea) y sigue probando ideas nuevas.
-        Una búsqueda cada 12 minutos como mucho, sin repetir rubro × ciudad × término en 4 meses. Los leads se analizan y puntúan
-        solos y la línea outbound de la app les escribe a los mejores.
+        Primero busca, después califica: todos los días hace hasta {form.dailySearches} búsquedas en Google Maps (una cada 12 minutos
+        como mucho), eligiendo el rubro del nomenclador y la ciudad por lo que viene rindiendo (negocios con WhatsApp y respuestas a la
+        línea) y probando ideas nuevas, sin repetir rubro × ciudad × término en 4 meses. Los negocios se analizan y puntúan solos y la
+        línea outbound de la app les escribe a los mejores.
       </p>
 
       <div className="grid gap-1 text-xs text-slate-700">
         <div>
-          Reserva: <b className={st.pool >= st.target ? 'text-emerald-700' : 'text-amber-700'}>{st.pool}/{st.target}</b> leads
+          Esperando a la línea: <b>{st.waiting}</b> leads
           (listos o analizándose, puntaje ≥ {st.minScore}{st.requireWhatsapp ? ', WhatsApp verificado' : ''}) ·
           hoy <b>{st.searchesToday}/{form.dailySearches}</b> búsquedas ({st.foundToday} fichas de Places) ·{' '}
-          {st.lines > 0 ? <>línea: {st.dailyCap} por día</> : <span className="text-amber-700">sin línea outbound de la app todavía (la reserva se arma para 10 por día)</span>}
+          {st.lines > 0 ? <>línea: {st.dailyCap} por día</> : <span className="text-amber-700">sin línea outbound de la app todavía: busca y califica, pero no manda</span>}
         </div>
         {form.lastNote && <div>Última pasada {ar(form.lastRunAt)}: {form.lastNote}</div>}
         {v.next && (
@@ -545,7 +545,6 @@ function PilotoAutomatico({ productKey }: { productKey: string }) {
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
         <label className="flex items-center gap-2"><span className="text-slate-600">Búsquedas por día</span>{num('dailySearches', 0, 40)}</label>
         <label className="flex items-center gap-2"><span className="text-slate-600">Resultados por búsqueda</span>{num('perQuery', 1, 20)}</label>
-        <label className="flex items-center gap-2"><span className="text-slate-600">Días de reserva</span>{num('reserveDays', 1, 14)}</label>
         <label className="flex items-center gap-2">
           <span className="text-slate-600">Rubros</span>
           <select className="input" value={form.minFit} onChange={(e) => setForm({ ...form, minFit: Number(e.target.value) })}>

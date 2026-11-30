@@ -5009,10 +5009,6 @@ namespace SalesHub.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("per_query");
 
-                    b.Property<int>("ReserveDays")
-                        .HasColumnType("integer")
-                        .HasColumnName("reserve_days");
-
                     b.Property<bool>("SkipOtherApps")
                         .HasColumnType("boolean")
                         .HasColumnName("skip_other_apps");
