@@ -451,7 +451,7 @@ function ArcaPicker({ items, selected, onChange, overrides, onOverride }: {
 // ─── Piloto automático (EFCloud) ──────────────────────────────────────────────────────
 
 type PilotSettings = {
-  productKey: string; enabled: boolean; dailySearches: number; perQuery: number; minFit: number;
+  productKey: string; enabled: boolean; source: 'extension' | 'places'; dailySearches: number; perQuery: number; minFit: number;
   skipOtherApps: boolean; zones: string[]; fromHour: number; toHour: number; lastRunAt: string | null; lastNote: string | null; saved: boolean;
 };
 type PilotView = {
@@ -463,11 +463,12 @@ type PilotView = {
     contacted: number; replied: number; estimatedRate: number; lastSearch: string | null;
   }[];
   recent: {
-    arcaCode: string | null; description: string | null; zone: string; term: string; found: number; created: number;
-    duplicates: number; discarded: number; auto: boolean; createdAt: string;
+    arcaCode: string | null; source: string; status: string; note: string | null; description: string | null; zone: string;
+    term: string; found: number; created: number; duplicates: number; discarded: number; auto: boolean; createdAt: string;
   }[];
   learnedTotal: { contacted: number; replied: number };
   zones: { key: string; label: string }[];
+  readers: Reader[];
 };
 
 /**
@@ -504,6 +505,10 @@ function PilotoAutomatico({ productKey }: { productKey: string }) {
   if (!q.data || !form) return <section className="rounded-xl border bg-white p-4 text-sm text-slate-400">Cargando el piloto…</section>;
   const v = q.data;
   const st = v.status;
+  const extension = form.source !== 'places';
+  // La extensión que busca en Maps: la última que mandó latido (cada 2 min mientras la Mac está prendida).
+  const reader = (v.readers ?? [])[0] as (Reader & { state: Reader['state'] & { mapsToday?: number; mapsStatus?: string | null; mapsBlockedUntil?: string | null } }) | undefined;
+  const readerAlive = !!reader && Date.now() - new Date(reader.at).getTime() < 10 * 60_000;
   const num = (k: keyof PilotSettings, min: number, max: number) => (
     <input type="number" min={min} max={max} className="input w-20" value={form[k] as number}
       onChange={(e) => setForm({ ...form, [k]: Number(e.target.value) })} />
@@ -519,11 +524,22 @@ function PilotoAutomatico({ productKey }: { productKey: string }) {
         </label>
       </div>
       <p className="text-xs text-slate-500">
-        Primero busca, después califica: todos los días hace hasta {form.dailySearches} búsquedas en Google Maps (una cada 12 minutos
-        como mucho), eligiendo el rubro del nomenclador y la ciudad por lo que viene rindiendo (negocios con WhatsApp y respuestas a la
-        línea) y probando ideas nuevas, sin repetir rubro × ciudad × término en 4 meses. Los negocios se analizan y puntúan solos y la
+        Primero busca, después califica: todos los días hace hasta {form.dailySearches} búsquedas en Google Maps, eligiendo el rubro del
+        nomenclador y la ciudad por lo que viene rindiendo (negocios con WhatsApp y respuestas a la línea) y probando ideas nuevas, sin
+        repetir rubro × ciudad × término en 4 meses. {extension
+          ? 'Las hace la extensión de Chrome de la Mac (gratis): abre la búsqueda en Maps, recorre la lista y lee la ficha de cada negocio.'
+          : 'Las hace el servidor con la API de Google Places (paga por cada ficha).'} Los negocios se analizan y puntúan solos y la
         línea outbound de la app les escribe a los mejores.
       </p>
+      {extension && (
+        <div className={`rounded-md px-2 py-1 text-xs ${readerAlive ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800'}`}>
+          {readerAlive
+            ? <>Extensión {reader!.account} prendida · último latido {ar(reader!.at)} · hoy {reader!.state.mapsToday ?? 0} búsquedas en Maps
+                {reader!.state.mapsStatus ? <> · {reader!.state.mapsStatus}</> : null}
+                {reader!.state.mapsBlockedUntil ? <> · Google pidió captcha: frenada hasta {ar(reader!.state.mapsBlockedUntil)}</> : null}</>
+            : <>La extensión no da señales hace más de 10 minutos (Mac apagada o Chrome cerrado): mientras tanto no busca.</>}
+        </div>
+      )}
 
       <div className="grid gap-1 text-xs text-slate-700">
         <div>
@@ -543,8 +559,15 @@ function PilotoAutomatico({ productKey }: { productKey: string }) {
       </div>
 
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-        <label className="flex items-center gap-2"><span className="text-slate-600">Búsquedas por día</span>{num('dailySearches', 0, 40)}</label>
-        <label className="flex items-center gap-2"><span className="text-slate-600">Resultados por búsqueda</span>{num('perQuery', 1, 20)}</label>
+        <label className="flex items-center gap-2">
+          <span className="text-slate-600">Busca</span>
+          <select className="input" value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value as PilotSettings['source'] })}>
+            <option value="extension">la extensión de Chrome (gratis)</option>
+            <option value="places">el servidor con Google Places (pago)</option>
+          </select>
+        </label>
+        <label className="flex items-center gap-2"><span className="text-slate-600">Búsquedas por día</span>{num('dailySearches', 0, extension ? 300 : 40)}</label>
+        <label className="flex items-center gap-2"><span className="text-slate-600">Negocios por búsqueda</span>{num('perQuery', 1, extension ? 60 : 20)}</label>
         <label className="flex items-center gap-2">
           <span className="text-slate-600">Rubros</span>
           <select className="input" value={form.minFit} onChange={(e) => setForm({ ...form, minFit: Number(e.target.value) })}>
@@ -574,10 +597,12 @@ function PilotoAutomatico({ productKey }: { productKey: string }) {
       </div>
       <div className="flex flex-wrap gap-2">
         <button className="btn-primary" disabled={save.isPending} onClick={() => save.mutate(form)}>{save.isPending ? 'Guardando…' : 'Guardar'}</button>
-        <button className="btn-secondary" disabled={run.isPending || !form.saved} onClick={() => run.mutate()}
-          title={form.saved ? 'Hace una búsqueda ya (respeta el tope del día)' : 'Primero guardá'}>
-          {run.isPending ? 'Buscando…' : 'Buscar ahora'}
-        </button>
+        {!extension && (
+          <button className="btn-secondary" disabled={run.isPending || !form.saved} onClick={() => run.mutate()}
+            title={form.saved ? 'Hace una búsqueda ya con Places (respeta el tope del día)' : 'Primero guardá'}>
+            {run.isPending ? 'Buscando…' : 'Buscar ahora'}
+          </button>
+        )}
       </div>
 
       {v.rubros.length > 0 && (
@@ -615,9 +640,11 @@ function PilotoAutomatico({ productKey }: { productKey: string }) {
           <div className="mt-1 space-y-0.5 text-xs text-slate-600">
             {v.recent.map((r, i) => (
               <div key={i}>
-                {ar(r.createdAt)} · {r.auto ? 'piloto' : 'a mano'} · "{r.term}" en {r.zone}
-                {r.arcaCode && <> · <span className="font-mono text-slate-400">{r.arcaCode}</span></>} → {r.created} nuevos de {r.found}
-                {' '}({r.duplicates} repetidos, {r.discarded} descartados)
+                {ar(r.createdAt)} · {r.auto ? (r.source === 'extension' ? 'extensión' : 'piloto (Places)') : 'a mano'} · "{r.term}" en {r.zone}
+                {r.arcaCode && <> · <span className="font-mono text-slate-400">{r.arcaCode}</span></>}{' '}
+                {r.status === 'pending' ? <span className="text-sky-700">→ buscando…</span>
+                  : r.status === 'failed' ? <span className="text-rose-600">→ falló{r.note ? `: ${r.note}` : ''}</span>
+                  : <>→ {r.created} nuevos de {r.found} ({r.duplicates} repetidos, {r.discarded} descartados)</>}
               </div>
             ))}
           </div>

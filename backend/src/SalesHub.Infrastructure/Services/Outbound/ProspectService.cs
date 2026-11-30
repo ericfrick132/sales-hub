@@ -72,14 +72,9 @@ public class ProspectService
         }
         var zone = ProspectScorer.ZoneByKey(zoneKey) ?? throw new ArgumentException("Zona desconocida.");
         perQuery = Math.Clamp(perQuery, 1, 20);
-        // EFCloud es la empresa de todas las apps: un negocio que ya está en otra app no recibe un segundo
-        // mensaje en frío con otra propuesta.
-        var anyApp = product.ProductKey == ProspectScorer.EfCloud;
-
         var batch = await _enricher.LoadBatchAsync(product.ProductKey, ct);
         int queries = 0, found = 0, created = 0, dup = 0, discarded = 0;
-        var seenPhones = new HashSet<string>();
-        var seenPlaces = new HashSet<string>();
+        var seen = new Seen();
 
         foreach (var term in searchTerms)
         {
@@ -88,51 +83,139 @@ public class ProspectService
             {
                 ProductKey = product.ProductKey, ArcaCode = arca?.Code, RubroKey = arca is null ? rubroKey : null,
                 ZoneKey = zone.Key, Term = term.Length <= 120 ? term : term[..120], PerQuery = perQuery, Auto = auto,
+                Source = ProspectSearch.SourcePlaces, Status = ProspectSearch.StatusDone,
             };
             _db.ProspectSearches.Add(log);
             var res = await _places.RunAsync(new SourceRunRequest(product, zone.SearchCity, zone.SearchProvince, term, perQuery), ct);
             foreach (var lead in res.Leads)
             {
-                found++;
-                log.Found++;
-                lead.WhatsappPhone = _phone.NormalizeBusiness(lead.RawPhone, product.PhonePrefix);
                 lead.Types = TypesFrom(lead.RawDataJson);
-
-                if (!Usable(lead)) { discarded++; log.Discarded++; continue; }
-
-                var phone = lead.WhatsappPhone;
-                var placeId = lead.PlaceId;
-                var exists = (phone is not null && !seenPhones.Add(phone))
-                          || (placeId is not null && !seenPlaces.Add(placeId))
-                          || (phone is not null && await _db.Leads.AnyAsync(l => (anyApp || l.ProductKey == product.ProductKey) && l.WhatsappPhone == phone, ct))
-                          || (placeId is not null && await _db.Leads.AnyAsync(l => (anyApp || l.ProductKey == product.ProductKey) && l.PlaceId == placeId, ct));
-                if (exists) { dup++; log.Duplicates++; continue; }
-
-                lead.Id = Guid.NewGuid();
-                lead.Product = product;
                 lead.Source = LeadSource.GooglePlaces;
-                lead.Status = LeadStatus.New;
-                lead.SellerId = null;
-                lead.City = ProspectScorer.ZoneFor(lead.Latitude, lead.Longitude)?.Label ?? zone.Label;
-                lead.Province = zone.SearchProvince;
-                lead.Tags = new List<string> { OutboundService.ReservedTag };
-                if (arca is not null)
-                {
-                    lead.ArcaActivityCode = arca.Code;
-                    lead.ArcaActivityRule = $"{ArcaLeadClassifier.CaptureRulePrefix}{arca.Code}";
-                    lead.ArcaRulesVersion = ArcaLeadClassifier.RulesVersion;
-                }
-                ProspectEnricher.Rescore(lead, batch);
-                _db.Leads.Add(lead);
-                created++;
-                log.Created++;
+                await IngestAsync(lead, product, zone, arca, log, batch, seen, ct);
             }
+            found += log.Found; created += log.Created; dup += log.Duplicates; discarded += log.Discarded;
         }
         await _db.SaveChangesAsync(ct);
         _log.LogInformation("Prospectos {Rubro} en {Zona}: {Found} encontrados, {Created} nuevos, {Dup} repetidos, {Disc} descartados",
             rubroLog, zone.Key, found, created, dup, discarded);
         return new SearchResult(queries, found, created, dup, discarded);
     }
+
+    /// <summary>Lo ya visto en una tanda (para no cargar dos veces el mismo negocio que aparece en dos términos).</summary>
+    private sealed class Seen
+    {
+        public HashSet<string> Phones { get; } = new();
+        public HashSet<string> Places { get; } = new();
+        public HashSet<string> Websites { get; } = new(StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Un negocio encontrado (por Places o por la extensión en Maps) → lead reservado para el outbound, o descartado /
+    /// repetido. Para EFCloud un negocio que ya está en cualquier app cuenta como repetido. Anota en <paramref name="log"/>.
+    /// </summary>
+    private async Task IngestAsync(Lead lead, Product product, ProspectScorer.Zone zone, ArcaActivity? arca,
+        ProspectSearch log, ProspectEnricher.Batch batch, Seen seen, CancellationToken ct)
+    {
+        log.Found++;
+        lead.WhatsappPhone = _phone.NormalizeBusiness(lead.RawPhone, product.PhonePrefix);
+        if (!Usable(lead)) { log.Discarded++; return; }
+
+        // EFCloud es la empresa de todas las apps: un negocio que ya está en otra app no recibe un segundo
+        // mensaje en frío con otra propuesta.
+        var anyApp = product.ProductKey == ProspectScorer.EfCloud;
+        var phone = lead.WhatsappPhone;
+        var placeId = lead.PlaceId;
+        var site = string.IsNullOrWhiteSpace(phone) ? NormalizeSite(lead.Website) : null;
+        var exists = (phone is not null && !seen.Phones.Add(phone))
+                  || (placeId is not null && !seen.Places.Add(placeId))
+                  || (site is not null && !seen.Websites.Add(site))
+                  || (phone is not null && await _db.Leads.AnyAsync(l => (anyApp || l.ProductKey == product.ProductKey) && l.WhatsappPhone == phone, ct))
+                  || (placeId is not null && await _db.Leads.AnyAsync(l => (anyApp || l.ProductKey == product.ProductKey) && l.PlaceId == placeId, ct))
+                  || (site is not null && await _db.Leads.AnyAsync(l => (anyApp || l.ProductKey == product.ProductKey)
+                        && l.Website != null && l.Website.ToLower().Contains(site), ct));
+        if (exists) { log.Duplicates++; return; }
+
+        lead.Id = Guid.NewGuid();
+        lead.Product = product;
+        lead.ProductKey = product.ProductKey;
+        lead.Status = LeadStatus.New;
+        lead.SellerId = null;
+        lead.Country ??= product.Country;
+        lead.City = ProspectScorer.ZoneFor(lead.Latitude, lead.Longitude)?.Label ?? zone.Label;
+        lead.Province = zone.SearchProvince;
+        lead.Tags = new List<string> { OutboundService.ReservedTag };
+        if (arca is not null)
+        {
+            lead.ArcaActivityCode = arca.Code;
+            lead.ArcaActivityRule = $"{ArcaLeadClassifier.CaptureRulePrefix}{arca.Code}";
+            lead.ArcaRulesVersion = ArcaLeadClassifier.RulesVersion;
+        }
+        lead.CreatedAt = DateTimeOffset.UtcNow;
+        lead.UpdatedAt = lead.CreatedAt;
+        ProspectEnricher.Rescore(lead, batch);
+        _db.Leads.Add(lead);
+        log.Created++;
+    }
+
+    /// <summary>"https://www.Taller.com.ar/inicio" → "taller.com.ar" (para no cargar dos veces la misma web sin teléfono).</summary>
+    private static string? NormalizeSite(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return null;
+        if (!Uri.TryCreate(url.Contains("://") ? url : $"https://{url}", UriKind.Absolute, out var u)) return null;
+        var host = u.Host.ToLowerInvariant();
+        if (host.StartsWith("www.")) host = host[4..];
+        // Redes y links genéricos no identifican al negocio.
+        return host is "instagram.com" or "facebook.com" or "wa.me" or "linktr.ee" or "google.com" ? null : host;
+    }
+
+    /// <summary>Un negocio leído de Google Maps por la extensión de Chrome.</summary>
+    public sealed record CapturedPlace(string Name, string? Phone, string? Website, string? Address, string? Category,
+        double? Rating, int? Reviews, double? Latitude, double? Longitude, bool Closed, string? MapsUrl, string? InstagramHandle);
+
+    /// <summary>
+    /// Lo que la extensión leyó en Google Maps para una búsqueda del piloto (<paramref name="search"/>, pendiente):
+    /// carga los negocios como si vinieran de Places, completa los números de la búsqueda y la cierra.
+    /// </summary>
+    public async Task<SearchResult> IngestCapturedAsync(ProspectSearch search, IReadOnlyList<CapturedPlace> items, CancellationToken ct)
+    {
+        var product = await _db.Products.FirstOrDefaultAsync(p => p.ProductKey == search.ProductKey, ct)
+            ?? throw new ArgumentException("Esa app no existe.");
+        var zone = ProspectScorer.ZoneByKey(search.ZoneKey) ?? throw new ArgumentException("Zona desconocida.");
+        ArcaActivity? arca = search.ArcaCode is null ? null
+            : await _db.ArcaActivities.AsNoTracking().FirstOrDefaultAsync(a => a.Code == search.ArcaCode, ct);
+        var batch = await _enricher.LoadBatchAsync(product.ProductKey, ct);
+        var seen = new Seen();
+        search.Found = search.Created = search.Duplicates = search.Discarded = 0;
+        foreach (var it in items.Where(i => !string.IsNullOrWhiteSpace(i.Name)).Take(60))
+        {
+            var lead = new Lead
+            {
+                Name = Clip(it.Name.Trim(), 250)!,
+                RawPhone = Clip(it.Phone, 64),
+                Website = Clip(it.Website, 500),
+                Address = Clip(it.Address, 500),
+                Rating = it.Rating,
+                TotalReviews = it.Reviews,
+                Latitude = it.Latitude,
+                Longitude = it.Longitude,
+                BusinessStatus = it.Closed ? "CLOSED_PERMANENTLY" : "OPERATIONAL",
+                InstagramHandle = Clip(it.InstagramHandle?.Trim().TrimStart('@'), 100),
+                Types = string.IsNullOrWhiteSpace(it.Category) ? new List<string>() : new List<string> { it.Category.Trim() },
+                Source = LeadSource.BrowserCapture,
+                SearchQuery = Clip(search.Query, 500),
+                SearchCategory = search.Term,
+                RawDataJson = JsonSerializer.Serialize(new { source = "maps-extension", mapsUrl = it.MapsUrl, category = it.Category }),
+            };
+            await IngestAsync(lead, product, zone, arca, search, batch, seen, ct);
+        }
+        search.Status = ProspectSearch.StatusDone;
+        await _db.SaveChangesAsync(ct);
+        _log.LogInformation("Maps (extensión) \"{Term}\" en {Zona}: {Found} leídos, {Created} nuevos, {Dup} repetidos, {Disc} descartados",
+            search.Term, zone.Key, search.Found, search.Created, search.Duplicates, search.Discarded);
+        return new SearchResult(1, search.Found, search.Created, search.Duplicates, search.Discarded);
+    }
+
+    private static string? Clip(string? s, int max) => s is null ? null : s.Length <= max ? s : s[..max];
 
     /// <summary>Sin WhatsApp posible (ni teléfono ni web donde buscarlo), cerrado o mal puntuado no sirve.</summary>
     private static bool Usable(Lead lead)

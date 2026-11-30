@@ -5013,6 +5013,14 @@ namespace SalesHub.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("skip_other_apps");
 
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("extension")
+                        .HasColumnName("source");
+
                     b.Property<int>("ToHour")
                         .HasColumnType("integer")
                         .HasColumnName("to_hour");
@@ -5068,6 +5076,11 @@ namespace SalesHub.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("found");
 
+                    b.Property<string>("Note")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("note");
+
                     b.Property<int>("PerQuery")
                         .HasColumnType("integer")
                         .HasColumnName("per_query");
@@ -5078,10 +5091,31 @@ namespace SalesHub.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("product_key");
 
+                    b.Property<string>("Query")
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)")
+                        .HasColumnName("query");
+
                     b.Property<string>("RubroKey")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")
                         .HasColumnName("rubro_key");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("places")
+                        .HasColumnName("source");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("done")
+                        .HasColumnName("status");
 
                     b.Property<string>("Term")
                         .IsRequired()

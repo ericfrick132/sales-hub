@@ -30,5 +30,22 @@ public class ProspectSearch
     /// <summary>La lanzó el piloto automático (si no, alguien desde Leads → Buscar).</summary>
     public bool Auto { get; set; }
 
+    public const string SourcePlaces = "places";
+    public const string SourceExtension = "extension";
+    /// <summary>places = Google Places API (paga, la hace el servidor); extension = la extensión de Chrome de la Mac
+    /// lee Google Maps (gratis).</summary>
+    public string Source { get; set; } = SourcePlaces;
+
+    public const string StatusDone = "done";
+    public const string StatusPending = "pending";
+    public const string StatusFailed = "failed";
+    /// <summary>done / pending (la extensión la está haciendo) / failed (captcha, no volvió): las fallidas se pueden repetir.</summary>
+    public string Status { get; set; } = StatusDone;
+
+    /// <summary>Lo que se buscó en Maps completo ("taller mecánico en Rosario, Santa Fe, Argentina").</summary>
+    public string? Query { get; set; }
+    /// <summary>Por qué falló, o qué cuenta de la extensión la hizo.</summary>
+    public string? Note { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }

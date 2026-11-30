@@ -68,6 +68,13 @@ const DEFAULTS = {
   switchBlockedUntil: 0, // no pudo cambiar: no reintenta hasta esta hora
   switchError: '',
   dmHoldUntil: 0,       // DMs frenados hasta esta hora: falló algo que no es del lead (no pudo escribir, no abrió el chat)
+  // Búsquedas en Google Maps para el piloto automático del outbound (EFCloud, Eric 30/11): sales-hub dice qué
+  // buscar y la extensión lo lee en su propia ventana de Maps. Gratis (no usa la API de Places).
+  mapsOn: true,
+  mapsTabId: 0,
+  mapsToday: { day: '', n: 0 },
+  mapsBlockedUntil: 0,  // Google mostró captcha / consentimiento en Maps: no busca por 24 h
+  mapsStatus: '',
   apiKey: '',           // clave de Marketing → Competencia → Públicos
   unsynced: []          // resultados que todavía no llegaron a sales-hub
 };
@@ -634,7 +641,9 @@ async function heartbeat() {
         igToday: igCount(s), followsToday: followCount(s), current: s.queue[0]?.name || null,
         googleToday: s.googleToday?.day === todayKey() ? s.googleToday.n : 0,
         googleBlockedUntil: s.googleBlockedUntil > now ? new Date(s.googleBlockedUntil).toISOString() : null,
-        dmStatus: s.dmStatus || null, dmToday: s.dmToday?.day === todayKey() ? s.dmToday.n : 0
+        dmStatus: s.dmStatus || null, dmToday: s.dmToday?.day === todayKey() ? s.dmToday.n : 0,
+        mapsToday: mapsCount(s), mapsStatus: s.mapsStatus || null,
+        mapsBlockedUntil: s.mapsBlockedUntil > now ? new Date(s.mapsBlockedUntil).toISOString() : null
       })
     });
   } catch { /* sin red */ }
@@ -869,6 +878,7 @@ chrome.alarms.onAlarm.addListener((a) => {
   if (a.name === ALARM) runOne();
   if (a.name === 'heartbeat') heartbeat();
   if (a.name === DM_ALARM) dmTick();
+  if (a.name === MAPS_ALARM) mapsTick();
 });
 chrome.alarms.create('heartbeat', { periodInMinutes: 2 });
 
@@ -877,6 +887,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
     if (msg.type === 'start') {
       await setState({ running: true, pausedByUser: false, lastError: '' });
       await schedule(3_000);
+      await mapsSchedule(30_000);
     } else if (msg.type === 'pause') {
       await setState({ running: false, pausedByUser: true, nextAt: 0 });
       await chrome.alarms.clear(ALARM);
@@ -905,6 +916,7 @@ async function ensureRunning() {
   if (!s.running) await setState({ running: true });
   if (!(await chrome.alarms.get(ALARM))) await schedule(10_000);
   if (!(await chrome.alarms.get(DM_ALARM))) await dmSchedule(60_000);
+  if (!(await chrome.alarms.get(MAPS_ALARM))) await mapsSchedule(90_000);
 }
 
 chrome.runtime.onStartup.addListener(ensureRunning);
@@ -1324,4 +1336,238 @@ function dmSentState(probe) {
   const box = document.querySelector('div[role="textbox"][contenteditable="true"]');
   const cleared = !(box?.innerText || '').trim();
   return cleared && body.includes(probe) ? 'ok' : 'waiting';
+}
+
+// ---- Búsquedas en Google Maps para el piloto automático del outbound (EFCloud) ----
+// sales-hub elige qué buscar (rubro del nomenclador de ARCA × ciudad, por lo que viene rindiendo) y la extensión lo
+// hace en una ventana propia de Maps, como una persona: abre la búsqueda, baja por la lista y abre la ficha de cada
+// negocio para leer teléfono, web, dirección, rubro, nota e Instagram. Devuelve todo a sales-hub, que carga los leads,
+// los analiza y los puntúa. Es independiente de Instagram y de los DMs (otra ventana, otra alarma). Si Google muestra
+// captcha o la pantalla de consentimiento, no busca por 24 h (nunca se saltea).
+
+const MAPS_ALARM = 'next-maps';
+const MAPS_GAP_MIN = [3, 7];      // minutos entre búsquedas, al azar
+const MAPS_IDLE_MIN = 10;         // sales-hub no tiene búsqueda para dar: vuelve a preguntar en 10 min
+
+const mapsCount = (s) => (s.mapsToday?.day === todayKey() ? s.mapsToday.n : 0);
+
+async function mapsSchedule(ms) {
+  await chrome.alarms.create(MAPS_ALARM, { when: Date.now() + Math.max(30_000, ms) });
+}
+
+async function mapsTick() {
+  const s = await getState();
+  if (!s.apiKey || !s.running || s.mapsOn === false) return mapsSchedule(15 * 60_000);
+  if (Date.now() < (s.mapsBlockedUntil || 0)) return mapsSchedule(Math.min(s.mapsBlockedUntil - Date.now() + 60_000, 60 * 60_000));
+  let wait;
+  try { wait = await mapsStep(s); }
+  catch (e) {
+    await setState({ mapsStatus: `error: ${String(e?.message || e).slice(0, 150)}` });
+    wait = MAPS_IDLE_MIN * 60_000;
+  }
+  return mapsSchedule(wait);
+}
+
+// Ventana propia para Maps, con la pestaña a la vista: Maps carga más resultados al bajar por la lista.
+async function mapsTab() {
+  const s = await getState();
+  if (s.mapsTabId) {
+    try { const t = await chrome.tabs.get(s.mapsTabId); if (t) return t.id; } catch { /* la cerraron */ }
+  }
+  const win = await chrome.windows.create({ url: 'about:blank', focused: false, width: 1200, height: 900 });
+  const id = win.tabs[0].id;
+  await chrome.tabs.update(id, { autoDiscardable: false });
+  await setState({ mapsTabId: id });
+  return id;
+}
+
+// Una búsqueda: pide a sales-hub, la hace en Maps y devuelve lo leído. Devuelve en cuántos ms volver a pedir.
+async function mapsStep(s) {
+  const headers = { 'Content-Type': 'application/json', 'X-Audience-Key': s.apiKey };
+  const r = await fetch(`${API}/maps-next`, {
+    method: 'POST', headers,
+    body: JSON.stringify({ account: s.igAccount || null, version: chrome.runtime.getManifest().version })
+  });
+  if (r.status === 401) { await setState({ mapsStatus: 'sales-hub rechazó la clave' }); return 30 * 60_000; }
+  if (r.status === 204) { await setState({ mapsStatus: 'sin búsquedas para hacer ahora' }); return MAPS_IDLE_MIN * 60_000; }
+  if (!r.ok) { await setState({ mapsStatus: `sales-hub respondió ${r.status}` }); return MAPS_IDLE_MIN * 60_000; }
+  const task = await r.json();
+  await setState({ mapsStatus: `buscando "${task.term}" en ${task.zoneLabel}` });
+  heartbeat();
+
+  let result;
+  try { result = await mapsSearch(task); }
+  catch (e) { result = { status: 'error', detail: String(e?.message || e).slice(0, 200), items: [] }; }
+
+  await fetch(`${API}/maps-result`, {
+    method: 'POST', headers,
+    body: JSON.stringify({ taskId: task.taskId, status: result.status, detail: result.detail || null, items: result.items })
+  }).catch(() => { /* sin red: sales-hub la da por fallida a los 30 min y se puede repetir */ });
+
+  const fresh = await getState();
+  const patch = {
+    mapsToday: { day: todayKey(), n: mapsCount(fresh) + 1 },
+    mapsStatus: result.status === 'ok'
+      ? `"${task.term}" en ${task.zoneLabel}: ${result.items.length} negocios leídos`
+      : `"${task.term}" en ${task.zoneLabel}: ${result.status}${result.detail ? ` (${result.detail})` : ''}`
+  };
+  if (result.status === 'blocked') patch.mapsBlockedUntil = Date.now() + 24 * 3600_000;
+  await setState(patch);
+  heartbeat();
+  return rand(MAPS_GAP_MIN[0], MAPS_GAP_MIN[1]) * 60_000;
+}
+
+async function mapsSearch(task) {
+  const tab = await mapsTab();
+  try {
+    await navigateTab(tab, `https://www.google.com/maps/search/${encodeURIComponent(task.query)}?hl=es`, 45_000);
+    const st = await until(tab, mapsState, [], (x) => x && x.state !== 'loading', 25_000, 800);
+    if (!st || st.state === 'loading') return { status: 'error', detail: 'Maps no cargó la búsqueda', items: [] };
+    if (st.state === 'blocked') return { status: 'blocked', detail: st.detail, items: [] };
+    if (st.state === 'empty') return { status: 'ok', items: [] };
+    if (st.state === 'place') {
+      // Un solo resultado: Maps abre la ficha directo.
+      const d = await until(tab, mapsDetail, [null], (x) => x && x.ready, 10_000, 500);
+      return { status: 'ok', items: d ? [mapsItem(d, null)] : [] };
+    }
+    // Lista: bajar hasta tener los que pide sales-hub (o hasta que Maps no cargue más).
+    let last = -1, stable = 0;
+    for (let i = 0; i < 30; i++) {
+      const sc = await run(tab, mapsScroll);
+      if (!sc || sc.count >= task.max || sc.end) break;
+      if (sc.count === last) { if (++stable >= 3) break; } else { stable = 0; last = sc.count; }
+      await sleep(rand(1200, 2200));
+    }
+    const list = (await run(tab, mapsList, [task.max])) || [];
+    const items = [];
+    for (const card of list) {
+      // La ficha de cada negocio: clic en el resultado (la lista queda al costado), con un reintento.
+      let d = null;
+      for (let attempt = 0; attempt < 2 && !(d && d.ready); attempt++) {
+        if (!(await run(tab, mapsOpen, [card.href]).catch(() => false))) break;
+        d = await until(tab, mapsDetail, [card.name], (x) => x && x.ready, 10_000, 400);
+      }
+      items.push(mapsItem(d && d.ready ? d : null, card));
+      const chk = await run(tab, mapsState).catch(() => null);
+      if (chk?.state === 'blocked') return { status: 'blocked', detail: chk.detail, items };
+      await sleep(rand(900, 2000));
+    }
+    return { status: 'ok', items };
+  } finally {
+    chrome.tabs.update(tab, { url: 'about:blank' }).catch(() => {});
+  }
+}
+
+// Lo que va a sales-hub por negocio (ProspectService.CapturedPlace): la ficha manda; la tarjeta de la lista completa.
+function mapsItem(d, card) {
+  return {
+    name: d?.name || card?.name || '',
+    phone: d?.phone || card?.phone || null,
+    website: d?.website || null,
+    address: d?.address || null,
+    category: d?.category || null,
+    rating: d?.rating ?? card?.rating ?? null,
+    reviews: d?.reviews ?? card?.reviews ?? null,
+    latitude: d?.latitude ?? null,
+    longitude: d?.longitude ?? null,
+    closed: !!(d?.closed || card?.closed),
+    mapsUrl: d?.mapsUrl || card?.href || null,
+    instagramHandle: d?.instagramHandle || null
+  };
+}
+
+// ---- Funciones que corren DENTRO de Google Maps (instantáneas, no pueden usar nada de afuera) ----
+
+function mapsState() {
+  const text = document.body?.innerText || '';
+  if (location.hostname.startsWith('consent.')) return { state: 'blocked', detail: 'pantalla de consentimiento de Google' };
+  if (location.pathname.startsWith('/sorry') || document.querySelector('#captcha-form, iframe[src*="recaptcha"]')
+      || /tr[aá]fico inusual|unusual traffic/i.test(text)) return { state: 'blocked', detail: 'captcha' };
+  const feed = document.querySelector('div[role="feed"]');
+  if (feed && feed.querySelector('a[href*="/maps/place/"]')) return { state: 'feed' };
+  if (/\/maps\/place\//.test(location.pathname) && document.querySelector('div[role="main"][aria-label] h1, h1')) return { state: 'place' };
+  if (/no se encontraron resultados|no encontramos resultados|did not match any|no results found|no encuentra/i.test(text)) return { state: 'empty' };
+  return { state: 'loading' };
+}
+
+function mapsScroll() {
+  const feed = document.querySelector('div[role="feed"]');
+  if (!feed) return { count: 0, end: true };
+  feed.scrollTop = feed.scrollHeight;
+  feed.dispatchEvent(new Event('scroll'));
+  return {
+    count: feed.querySelectorAll('a[href*="/maps/place/"]').length,
+    end: /llegado al final|reached the end|final de la lista|end of the list/i.test(feed.innerText || '')
+  };
+}
+
+function mapsList(max) {
+  const out = [];
+  const seen = new Set();
+  for (const a of document.querySelectorAll('div[role="feed"] a[href*="/maps/place/"]')) {
+    const href = a.href;
+    if (!href || seen.has(href)) continue;
+    seen.add(href);
+    const card = a.closest('div[role="article"]') || a.parentElement;
+    const text = (card?.innerText || '').replace(/\s+/g, ' ').trim();
+    if (/\b(Patrocinado|Sponsored)\b/.test(text)) continue;
+    const name = a.getAttribute('aria-label') || card?.querySelector('[role="heading"]')?.innerText?.trim();
+    if (!name) continue;
+    const rm = text.match(/(\d+[.,]\d)\s*\((\d[\d.,]*)\)/);
+    const phone = text.split(' · ').map((p) => p.trim()).find((p) => /^\+?\d[\d\s-]{7,}\d$/.test(p)) || null;
+    out.push({
+      name, href, phone,
+      rating: rm ? parseFloat(rm[1].replace(',', '.')) : null,
+      reviews: rm ? parseInt(rm[2].replace(/[.,]/g, ''), 10) : null,
+      closed: /Cerrado permanentemente|Cerrado temporalmente|Permanently closed|Temporarily closed/i.test(text)
+    });
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+function mapsOpen(href) {
+  const a = [...document.querySelectorAll('div[role="feed"] a[href*="/maps/place/"]')].find((x) => x.href === href);
+  if (!a) return false;
+  a.scrollIntoView({ block: 'center' });
+  a.click();
+  return true;
+}
+
+function mapsDetail(expected) {
+  const norm = (x) => (x || '').trim().toLowerCase();
+  const mains = [...document.querySelectorAll('div[role="main"][aria-label]')];
+  const main = expected
+    ? mains.find((m) => norm(m.getAttribute('aria-label')) === norm(expected))
+    : mains.find((m) => !/resultados|results|^mapa$|^map$/i.test(m.getAttribute('aria-label') || ''));
+  if (!main) return null;
+  const phoneBtn = main.querySelector('button[data-item-id^="phone"], a[data-item-id^="phone"]');
+  const tel = (phoneBtn?.getAttribute('data-item-id') || '').match(/tel:(.+)$/);
+  const clean = (t) => (t || '').replace(/[\uE000-\uF8FF]/g, '').replace(/\s+/g, ' ').trim() || null;
+  const phone = tel ? tel[1] : clean(phoneBtn?.innerText);
+  const website = main.querySelector('a[data-item-id="authority"]')?.href || null;
+  const address = clean(main.querySelector('button[data-item-id="address"]')?.innerText);
+  const category = main.querySelector('button[jsaction*="category"]')?.innerText?.trim() || null;
+  const rl = main.querySelector('[aria-label*="estrellas"], [aria-label*="stars"]')?.getAttribute('aria-label') || '';
+  const rm = rl.match(/(\d+[.,]?\d*)/);
+  const rv = [...main.querySelectorAll('[aria-label*="reseñas"], [aria-label*="reviews"]')]
+    .map((e) => e.getAttribute('aria-label') || '').find((t) => /\d/.test(t)) || '';
+  const rvm = rv.match(/(\d[\d.,]*)/);
+  const ll = location.href.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/);
+  const instagramHandle = [website, ...[...main.querySelectorAll('a[href*="instagram.com/"]')].map((x) => x.href)]
+    .filter(Boolean)
+    .map((u) => (u.match(/instagram\.com\/([A-Za-z0-9_.]{2,30})/) || [])[1])
+    .find((h) => h && !/^(p|reel|reels|explore|stories|accounts)$/i.test(h)) || null;
+  return {
+    ready: !!main.querySelector('button[data-item-id="address"], button[data-item-id^="phone"], a[data-item-id="authority"]'),
+    name: main.getAttribute('aria-label'),
+    phone, website, address, category,
+    rating: rm ? parseFloat(rm[1].replace(',', '.')) : null,
+    reviews: rvm ? parseInt(rvm[1].replace(/[.,]/g, ''), 10) : null,
+    latitude: ll ? parseFloat(ll[1]) : null,
+    longitude: ll ? parseFloat(ll[2]) : null,
+    instagramHandle,
+    closed: /Cerrado permanentemente|Cerrado temporalmente|Permanently closed|Temporarily closed/i.test(main.innerText || ''),
+    mapsUrl: location.href.split('?')[0]
+  };
 }

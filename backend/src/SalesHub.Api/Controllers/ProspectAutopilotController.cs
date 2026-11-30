@@ -28,7 +28,7 @@ public class ProspectAutopilotController : ControllerBase
     }
 
     public record SaveRequest(bool Enabled, int DailySearches, int PerQuery, int MinFit, bool SkipOtherApps,
-        List<string>? Zones, int FromHour = 9, int ToHour = 21);
+        List<string>? Zones, int FromHour = 9, int ToHour = 21, string? Source = null);
 
     [HttpGet("{productKey}")]
     public async Task<IActionResult> Get(string productKey, CancellationToken ct) => Ok(await ViewAsync(productKey, ct));
@@ -45,8 +45,11 @@ public class ProspectAutopilotController : ControllerBase
         }
         var valid = ProspectAutopilotService.AllZones.Select(z => z.Key).ToHashSet();
         pilot.Enabled = req.Enabled;
-        pilot.DailySearches = Math.Clamp(req.DailySearches, 0, 40);
-        pilot.PerQuery = Math.Clamp(req.PerQuery, 1, 20);
+        if (req.Source is ProspectSearch.SourceExtension or ProspectSearch.SourcePlaces) pilot.Source = req.Source;
+        // Con la extensión (gratis) se puede buscar mucho más que con Places (paga por ficha).
+        var extension = pilot.Source == ProspectSearch.SourceExtension;
+        pilot.DailySearches = Math.Clamp(req.DailySearches, 0, extension ? 300 : 40);
+        pilot.PerQuery = Math.Clamp(req.PerQuery, 1, extension ? 60 : 20);
         pilot.MinFit = Math.Clamp(req.MinFit, 1, 3);
         pilot.SkipOtherApps = req.SkipOtherApps;
         pilot.Zones = (req.Zones ?? new()).Where(valid.Contains).Distinct().ToList();
@@ -62,6 +65,8 @@ public class ProspectAutopilotController : ControllerBase
     {
         var pilot = await _db.ProspectAutopilots.FirstOrDefaultAsync(p => p.ProductKey == productKey, ct);
         if (pilot is null) return BadRequest(new { error = "Primero guardá la configuración del piloto." });
+        if (pilot.Source != ProspectSearch.SourcePlaces)
+            return BadRequest(new { error = "Busca la extensión de Chrome: toma la próxima búsqueda sola en unos minutos." });
         var note = await _pilot.RunAsync(pilot, force: true, ct);
         if (note is not null) pilot.LastNote = note.Length <= 300 ? note : note[..300];
         pilot.LastRunAt = DateTimeOffset.UtcNow;
@@ -127,7 +132,7 @@ public class ProspectAutopilotController : ControllerBase
             .ToDictionaryAsync(a => a.Code, a => a.Description, ct);
         var recent = recentRows.Select(r => new
         {
-            r.ArcaCode,
+            r.ArcaCode, r.Source, r.Status, r.Note,
             description = r.ArcaCode is null ? r.RubroKey : recentNames.GetValueOrDefault(r.ArcaCode),
             zone = zoneLabels.GetValueOrDefault(r.ZoneKey, r.ZoneKey),
             r.Term, r.Found, r.Created, r.Duplicates, r.Discarded, r.Auto, r.CreatedAt,
@@ -137,7 +142,7 @@ public class ProspectAutopilotController : ControllerBase
         {
             settings = new
             {
-                pilot.ProductKey, pilot.Enabled, pilot.DailySearches, pilot.PerQuery, pilot.MinFit,
+                pilot.ProductKey, pilot.Enabled, pilot.Source, pilot.DailySearches, pilot.PerQuery, pilot.MinFit,
                 pilot.SkipOtherApps, pilot.Zones, pilot.FromHour, pilot.ToHour, pilot.LastRunAt, pilot.LastNote,
                 saved = await _db.ProspectAutopilots.AnyAsync(p => p.ProductKey == productKey, ct),
             },
@@ -147,6 +152,8 @@ public class ProspectAutopilotController : ControllerBase
             recent,
             learnedTotal = new { learning.Total.Contacted, learning.Total.Replied },
             zones = ProspectAutopilotService.AllZones.Select(z => new { z.Key, z.Label }),
+            // La extensión de Chrome de la Mac (latido cada 2 min): si está prendida y qué está haciendo en Maps.
+            readers = AudienceController.ReaderStatus(),
         };
     }
 }

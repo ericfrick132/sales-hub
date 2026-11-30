@@ -227,7 +227,10 @@ public class OutboundController : ControllerBase
                 r.InstagramHandle, r.WhatsappPhone, r.PhoneOrigin, r.BookingPlatform, r.InstagramFollowers, r.InstagramBioLink,
                 r.InstagramCheckedAt, r.IgDmSentAt, r.ProspectScore, detail,
                 r.Status.ToString(), excluded, r.Tags.Contains(OutboundService.ReservedTag), r.Eligible, blocked,
-                r.PlaceId is null ? null : $"https://www.google.com/maps/place/?q=place_id:{r.PlaceId}", r.CreatedAt,
+                r.PlaceId is not null ? $"https://www.google.com/maps/place/?q=place_id:{r.PlaceId}"
+                    // Los que trajo la extensión desde Maps no tienen place_id: se busca por nombre y dirección.
+                    : $"https://www.google.com/maps/search/?api=1&query={Uri.EscapeDataString($"{r.Name} {r.Address}".Trim())}",
+                r.CreatedAt,
                 r.ProspectRubro is not null && arcaNames.TryGetValue(r.ProspectRubro, out var arcaName) ? arcaName : null);
         }).ToList();
 

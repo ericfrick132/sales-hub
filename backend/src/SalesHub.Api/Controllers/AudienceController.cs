@@ -160,6 +160,38 @@ public class AudienceController : ControllerBase
         return Ok(new { applied = await _svc.ApplyFinderResultsAsync(results, ct) });
     }
 
+    public record MapsNextRequest(string? Account, string? Version);
+
+    /// <summary>
+    /// Piloto automático del outbound (EFCloud): la próxima búsqueda que la extensión hace en Google Maps (sin login:
+    /// header X-Audience-Key). 204 = nada por ahora (fuera de horario, tope del día o ya hay una en curso).
+    /// </summary>
+    [HttpPost("maps-next")]
+    [AllowAnonymous]
+    public async Task<IActionResult> MapsNext([FromBody] MapsNextRequest req,
+        [FromServices] SalesHub.Infrastructure.Services.Outbound.ProspectAutopilotService pilot, CancellationToken ct)
+    {
+        if (!KeyOk()) return Unauthorized();
+        var task = await pilot.NextExtensionTaskAsync(req.Account, ct);
+        return task is null ? NoContent() : Ok(task);
+    }
+
+    public record MapsResultRequest(Guid TaskId, string Status, string? Detail,
+        List<SalesHub.Infrastructure.Services.Outbound.ProspectService.CapturedPlace>? Items);
+
+    /// <summary>Los negocios que la extensión leyó en Google Maps para una búsqueda del piloto (sin login: X-Audience-Key).</summary>
+    [HttpPost("maps-result")]
+    [AllowAnonymous]
+    public async Task<IActionResult> MapsResult([FromBody] MapsResultRequest req,
+        [FromServices] SalesHub.Infrastructure.Services.Outbound.ProspectAutopilotService pilot, CancellationToken ct)
+    {
+        if (!KeyOk()) return Unauthorized();
+        if ((req.Items?.Count ?? 0) > 100) return BadRequest(new { error = "máximo 100 negocios por búsqueda" });
+        var res = await pilot.CompleteExtensionTaskAsync(req.TaskId, req.Status ?? "error", req.Detail,
+            req.Items ?? new(), ct);
+        return res is null ? NotFound() : Ok(res);
+    }
+
     /// <summary>Último estado que reportó cada extensión (en memoria: se pierde al reiniciar la API).</summary>
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (JsonElement State, DateTimeOffset At)> Heartbeats = new();
 

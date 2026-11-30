@@ -13,9 +13,16 @@ public class ProspectAutopilot
 
     public bool Enabled { get; set; }
 
-    /// <summary>Tope de búsquedas por día (cada una trae hasta <see cref="PerQuery"/> fichas pagas de Places).</summary>
-    public int DailySearches { get; set; } = 10;
-    public int PerQuery { get; set; } = 10;
+    /// <summary>
+    /// Quién busca: "extension" (Eric 30/11: "tenés la extensión, tenemos que usar eso") = la extensión de Chrome de
+    /// la Mac lee Google Maps, gratis; "places" = el servidor usa la API de Google Places (paga por ficha).
+    /// </summary>
+    public string Source { get; set; } = ProspectSearch.SourceExtension;
+
+    /// <summary>Tope de búsquedas por día.</summary>
+    public int DailySearches { get; set; } = 60;
+    /// <summary>Negocios que lee cada búsqueda.</summary>
+    public int PerQuery { get; set; } = 20;
 
     /// <summary>Nivel mínimo de idea del rubro (ArcaEfcloudIdeas: 3 fuerte, 2 buena, 1 posible).</summary>
     public int MinFit { get; set; } = 2;

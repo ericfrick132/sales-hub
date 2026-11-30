@@ -15,6 +15,10 @@ public class ProspectSearchConfiguration : IEntityTypeConfiguration<ProspectSear
         b.Property(x => x.RubroKey).HasMaxLength(64);
         b.Property(x => x.ZoneKey).HasMaxLength(64).IsRequired();
         b.Property(x => x.Term).HasMaxLength(120).IsRequired();
+        b.Property(x => x.Source).HasMaxLength(16).IsRequired().HasDefaultValue(ProspectSearch.SourcePlaces);
+        b.Property(x => x.Status).HasMaxLength(16).IsRequired().HasDefaultValue(ProspectSearch.StatusDone);
+        b.Property(x => x.Query).HasMaxLength(240);
+        b.Property(x => x.Note).HasMaxLength(300);
         b.HasIndex(x => new { x.ProductKey, x.ArcaCode });
         b.HasIndex(x => new { x.ProductKey, x.CreatedAt });
     }
@@ -28,5 +32,6 @@ public class ProspectAutopilotConfiguration : IEntityTypeConfiguration<ProspectA
         b.HasKey(x => x.ProductKey);
         b.Property(x => x.ProductKey).HasMaxLength(64);
         b.Property(x => x.LastNote).HasMaxLength(300);
+        b.Property(x => x.Source).HasMaxLength(16).IsRequired().HasDefaultValue(ProspectSearch.SourceExtension);
     }
 }

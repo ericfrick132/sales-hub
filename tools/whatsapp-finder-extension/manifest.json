@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Públicos IG: WhatsApp + Follow",
-  "version": "1.13.3",
-  "description": "Busca el WhatsApp de cada negocio de una lista: primero en su Instagram (y la sigue, con tope propio), después en su web y en Google. En ráfagas, despacio y con tope diario.",
+  "version": "1.14.0",
+  "description": "Busca el WhatsApp de cada negocio de una lista: primero en su Instagram (y la sigue, con tope propio), después en su web y en Google. Además busca negocios nuevos en Google Maps para el outbound de EFCloud. En ráfagas, despacio y con tope diario.",
   "permissions": [
     "storage",
     "alarms",

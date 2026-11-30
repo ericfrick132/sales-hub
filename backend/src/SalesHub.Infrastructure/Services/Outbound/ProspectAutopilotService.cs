@@ -20,6 +20,10 @@ namespace SalesHub.Infrastructure.Services.Outbound;
 ///   3. Elige la ciudad (también por cómo contestan) y el término, sin repetir una combinación ya buscada en
 ///      <see cref="RepeatAfter"/> (Places traería lo mismo).
 /// Los leads que trae se nutren y puntúan solos (OutboundWorker) y la línea outbound les escribe a los mejores.
+///
+/// Quién busca (<see cref="ProspectAutopilot.Source"/>): "extension" (por defecto, gratis) = la extensión de Chrome
+/// de la Mac pide la próxima búsqueda (<see cref="NextExtensionTaskAsync"/>), la hace en Google Maps y devuelve los
+/// negocios (<see cref="CompleteExtensionTaskAsync"/>); "places" = el servidor busca solo con la API de Places (paga).
 /// </summary>
 public class ProspectAutopilotService
 {
@@ -61,6 +65,13 @@ public class ProspectAutopilotService
 
     public sealed record Pick(string Code, string Description, int Fit, string ZoneKey, string ZoneLabel, string Term);
 
+    /// <summary>Una búsqueda para la extensión: qué escribir en Maps y cuántos negocios leer.</summary>
+    public sealed record ExtensionTask(Guid TaskId, string ProductKey, string Query, string Term, string ZoneLabel,
+        string? ArcaCode, string? Description, int Max);
+
+    /// <summary>La extensión tiene este tiempo para devolver una búsqueda; después queda fallida y se puede repetir.</summary>
+    public static readonly TimeSpan ExtensionTaskTimeout = TimeSpan.FromMinutes(30);
+
     public async Task TickAsync(CancellationToken ct)
     {
         var pilots = await _db.ProspectAutopilots.Where(p => p.Enabled).ToListAsync(ct);
@@ -75,6 +86,9 @@ public class ProspectAutopilotService
                     LastRescore[pilot.ProductKey] = now;
                     _log.LogInformation("Piloto {Product}: {N} leads recalculados con lo aprendido", pilot.ProductKey, n);
                 }
+                await ExpireStaleAsync(pilot.ProductKey, ct);
+                // Con la extensión, busca ella cuando pide (NextExtensionTaskAsync); el servidor solo busca con Places.
+                if (pilot.Source != ProspectSearch.SourcePlaces) continue;
                 var note = await RunAsync(pilot, force: false, ct);
                 if (note is not null) pilot.LastNote = note.Length <= 300 ? note : note[..300];
             }
@@ -121,6 +135,108 @@ public class ProspectAutopilotService
                $"({res.Duplicates} repetidos, {res.Discarded} descartados)";
     }
 
+    /// <summary>Búsquedas que la extensión tomó y nunca devolvió: quedan fallidas (y se pueden repetir).</summary>
+    private async Task ExpireStaleAsync(string productKey, CancellationToken ct)
+    {
+        var cut = DateTimeOffset.UtcNow - ExtensionTaskTimeout;
+        await _db.ProspectSearches
+            .Where(s => s.ProductKey == productKey && s.Status == ProspectSearch.StatusPending && s.CreatedAt < cut)
+            .ExecuteUpdateAsync(u => u
+                .SetProperty(s => s.Status, ProspectSearch.StatusFailed)
+                .SetProperty(s => s.Note, "la extensión no la devolvió a tiempo"), ct);
+    }
+
+    /// <summary>
+    /// La próxima búsqueda para la extensión de Chrome (null = nada por ahora: fuera de horario, tope del día, o ya
+    /// tiene una en curso). De a una por app: la deja pendiente hasta que vuelvan los resultados.
+    /// </summary>
+    public async Task<ExtensionTask?> NextExtensionTaskAsync(string? account, CancellationToken ct)
+    {
+        var pilots = await _db.ProspectAutopilots
+            .Where(p => p.Enabled && p.Source == ProspectSearch.SourceExtension)
+            .OrderBy(p => p.ProductKey)
+            .ToListAsync(ct);
+        var now = DateTimeOffset.UtcNow;
+        var hour = IgOutreachPlan.ArLocal(now).Hour;
+        foreach (var pilot in pilots)
+        {
+            await ExpireStaleAsync(pilot.ProductKey, ct);
+            if (hour < pilot.FromHour || hour >= pilot.ToHour) continue;
+            if (await _db.ProspectSearches.AnyAsync(s => s.ProductKey == pilot.ProductKey && s.Status == ProspectSearch.StatusPending, ct))
+                return null;
+
+            var st = await StatusAsync(pilot, ct);
+            if (st.SearchesToday >= pilot.DailySearches)
+            {
+                pilot.LastNote = $"ya hizo las {pilot.DailySearches} búsquedas de hoy";
+                await _db.SaveChangesAsync(ct);
+                continue;
+            }
+            var pick = await PickAsync(pilot, st.RequireWhatsapp, ct);
+            if (pick is null)
+            {
+                pilot.LastNote = "no quedan rubros × ciudades sin buscar con esta configuración (bajá el nivel mínimo o sumá ciudades)";
+                await _db.SaveChangesAsync(ct);
+                continue;
+            }
+            var zone = ProspectScorer.ZoneByKey(pick.ZoneKey)!;
+            var query = $"{pick.Term} en {zone.SearchCity}, {(zone.SearchProvince == "CABA" ? "Buenos Aires" : zone.SearchProvince)}, Argentina";
+            var search = new ProspectSearch
+            {
+                ProductKey = pilot.ProductKey, ArcaCode = pick.Code, ZoneKey = pick.ZoneKey,
+                Term = pick.Term.Length <= 120 ? pick.Term : pick.Term[..120], PerQuery = pilot.PerQuery, Auto = true,
+                Source = ProspectSearch.SourceExtension, Status = ProspectSearch.StatusPending,
+                Query = query.Length <= 240 ? query : query[..240],
+                Note = account is null ? null : (account.Length <= 300 ? account : account[..300]),
+            };
+            _db.ProspectSearches.Add(search);
+            pilot.LastNote = $"la extensión está buscando \"{pick.Term}\" en {pick.ZoneLabel} (ARCA {pick.Code})";
+            pilot.LastRunAt = now;
+            await _db.SaveChangesAsync(ct);
+            return new ExtensionTask(search.Id, pilot.ProductKey, query, pick.Term, pick.ZoneLabel, pick.Code, pick.Description,
+                Math.Clamp(pilot.PerQuery, 1, 60));
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Lo que devolvió la extensión para una búsqueda: "ok" con los negocios leídos, o el motivo por el que no pudo
+    /// (captcha, no cargó...), que la deja fallida para repetirla otro día. Null si la búsqueda no existe.
+    /// </summary>
+    public async Task<ProspectService.SearchResult?> CompleteExtensionTaskAsync(Guid taskId, string status, string? detail,
+        IReadOnlyList<ProspectService.CapturedPlace> items, CancellationToken ct)
+    {
+        var search = await _db.ProspectSearches.FirstOrDefaultAsync(s => s.Id == taskId, ct);
+        if (search is null) return null;
+        if (search.Status == ProspectSearch.StatusDone)
+            return new ProspectService.SearchResult(1, search.Found, search.Created, search.Duplicates, search.Discarded);
+        var pilot = await _db.ProspectAutopilots.FirstOrDefaultAsync(p => p.ProductKey == search.ProductKey, ct);
+        var zoneLabel = ProspectScorer.ZoneByKey(search.ZoneKey)?.Label ?? search.ZoneKey;
+        string note;
+        ProspectService.SearchResult res;
+        if (!string.Equals(status, "ok", StringComparison.OrdinalIgnoreCase))
+        {
+            search.Status = ProspectSearch.StatusFailed;
+            var why = string.IsNullOrWhiteSpace(detail) ? status : $"{status}: {detail}";
+            search.Note = why.Length <= 300 ? why : why[..300];
+            note = $"la extensión no pudo buscar \"{search.Term}\" en {zoneLabel}: {why}";
+            res = new ProspectService.SearchResult(1, 0, 0, 0, 0);
+        }
+        else
+        {
+            res = await _prospects.IngestCapturedAsync(search, items, ct);
+            note = $"la extensión buscó \"{search.Term}\" en {zoneLabel} (ARCA {search.ArcaCode}): {res.Created} nuevos de {res.Found} " +
+                   $"({res.Duplicates} repetidos, {res.Discarded} descartados)";
+        }
+        if (pilot is not null)
+        {
+            pilot.LastNote = note.Length <= 300 ? note : note[..300];
+            pilot.LastRunAt = DateTimeOffset.UtcNow;
+        }
+        await _db.SaveChangesAsync(ct);
+        return res;
+    }
+
     public async Task<Status> StatusAsync(ProspectAutopilot pilot, CancellationToken ct)
     {
         var p = pilot.ProductKey;
@@ -135,7 +251,7 @@ public class ProspectAutopilotService
 
         var dayStart = IgOutreachPlan.ArDayStart(DateTimeOffset.UtcNow);
         var today = await _db.ProspectSearches.AsNoTracking()
-            .Where(s => s.ProductKey == p && s.Auto && s.CreatedAt >= dayStart)
+            .Where(s => s.ProductKey == p && s.Auto && s.CreatedAt >= dayStart && s.Status != ProspectSearch.StatusFailed)
             .GroupBy(_ => 1).Select(g => new { N = g.Count(), Found = g.Sum(s => s.Found) })
             .FirstOrDefaultAsync(ct);
 
@@ -168,12 +284,12 @@ public class ProspectAutopilotService
         if (candidates.Count == 0 || zones.Count == 0) return null;
 
         var history = await _db.ProspectSearches.AsNoTracking()
-            .Where(s => s.ProductKey == p && s.ArcaCode != null)
-            .Select(s => new { Code = s.ArcaCode!, s.ZoneKey, s.Term, s.CreatedAt })
+            .Where(s => s.ProductKey == p && s.ArcaCode != null && s.Status != ProspectSearch.StatusFailed)
+            .Select(s => new { Code = s.ArcaCode!, s.ZoneKey, s.Term, s.CreatedAt, s.Status })
             .ToListAsync(ct);
         var recent = history.Where(h => h.CreatedAt >= now - RepeatAfter)
             .Select(h => (h.Code, h.ZoneKey, h.Term.ToLowerInvariant())).ToHashSet();
-        var settled = history.Where(h => h.CreatedAt < now - Settle)
+        var settled = history.Where(h => h.CreatedAt < now - Settle && h.Status == ProspectSearch.StatusDone)
             .GroupBy(h => h.Code).ToDictionary(g => g.Key, g => g.Count());
 
         // Leads alcanzables que trajo cada rubro (los de búsquedas ya asentadas).
