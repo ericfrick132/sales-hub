@@ -277,8 +277,10 @@ public class PublicDemoBookingController : ControllerBase
         var result = await _ingest.IngestAsync(new LeadIngestRequest(
             productKey, LeadSource.LandingForm, null, name, business, phone, email, DemoScheduledAt: slot), ct);
 
-        var lead = await _db.Leads.Include(l => l.Seller)
-            .FirstOrDefaultAsync(l => l.ProductKey == productKey && l.WhatsappPhone == phone, ct);
+        // Por id: si ya estaba, el ingest devuelve ese lead (puede tener el número en otro formato).
+        var lead = result.LeadId is Guid leadId
+            ? await _db.Leads.Include(l => l.Seller).FirstOrDefaultAsync(l => l.Id == leadId, ct)
+            : null;
         if (lead is not null)
         {
             var ar = DemoScheduling.Local(now);

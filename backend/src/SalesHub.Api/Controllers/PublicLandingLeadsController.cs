@@ -98,7 +98,8 @@ public class PublicLandingLeadsController : ControllerBase
             {
                 // Ya lo teníamos (por ejemplo, un frío que ahora pidió demo): no le reencolamos mensajes,
                 // pero le dejamos la nota y el tag para que el vendedor lo vea en el CRM.
-                var lead = await _db.Leads.FirstOrDefaultAsync(l => l.ProductKey == productKey && l.WhatsappPhone == phone, ct);
+                // El ingest devuelve el lead que ya estaba (puede tener el número en otro formato).
+                var lead = await _db.Leads.FirstOrDefaultAsync(l => l.Id == result.LeadId, ct);
                 if (lead is not null)
                 {
                     lead.Notes = string.IsNullOrWhiteSpace(lead.Notes) ? note : $"{lead.Notes}\n{note}";
@@ -123,7 +124,7 @@ public class PublicLandingLeadsController : ControllerBase
         // maestro con todo lo necesario para llamar (best-effort, nunca tira).
         if (result.Outcome is LeadIngestOutcome.Created or LeadIngestOutcome.Duplicate)
         {
-            var seller = await _db.Leads.Where(l => l.ProductKey == productKey && l.WhatsappPhone == phone)
+            var seller = await _db.Leads.Where(l => l.Id == result.LeadId)
                 .Select(l => l.Seller != null ? l.Seller.DisplayName : null).FirstOrDefaultAsync(ct);
             var origen = (req.Page ?? string.Empty).Contains("#salida") ? "popup de salida" : "sección de precios";
             var alert = new StringBuilder($"📞 LLAMAR YA — {productKey}: {name} · +{phone}");

@@ -70,6 +70,20 @@ public class HubController : ControllerBase
             .FirstOrDefaultAsync(l => l.ProductKey == req.ProductKey
                 && ((req.ExternalId != null && l.ExternalId == req.ExternalId)
                     || (req.ExternalId == null && phone != null && l.WhatsappPhone == phone)), ct);
+        // El mismo número guardado en otro formato: si el lead ya existía cuando la app lo empujó,
+        // /hub/leads no lo duplica (devuelve el que estaba, p. ej. "549..." en vez de "11...").
+        if (lead is null && phone is not null)
+        {
+            var suffix = phone[^8..];
+            lead = await _db.Leads.Include(l => l.Seller).ThenInclude(s => s!.EvolutionInstance)
+                .Where(l => l.ProductKey == req.ProductKey && l.WhatsappPhone != null
+                    && l.WhatsappPhone
+                        .Replace(" ", "").Replace("-", "").Replace("+", "")
+                        .Replace("(", "").Replace(")", "").Replace(".", "")
+                        .EndsWith(suffix))
+                .OrderByDescending(l => l.CreatedAt)
+                .FirstOrDefaultAsync(ct);
+        }
 
         if (lead is null)
             return UnprocessableEntity(new { error = "lead no encontrado; pushealo antes con /hub/leads" });

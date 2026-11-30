@@ -30,9 +30,23 @@ public class LeadIngestService : ILeadIngestService
         var phone = CleanPhone(req.Phone);
         if (phone is null) return new LeadIngestResult(LeadIngestOutcome.NoPhone, null);
 
-        // Dedup por (producto, teléfono): si ya lo tenemos, no recreamos.
-        if (await _db.Leads.AnyAsync(x => x.ProductKey == req.ProductKey && x.WhatsappPhone == phone, ct))
-            return new LeadIngestResult(LeadIngestOutcome.Duplicate, null);
+        // Dedup por (producto, teléfono) con el mismo criterio que el ruteo de los chats: últimos 8
+        // dígitos. Antes era por igualdad exacta y el mismo número en otro formato se duplicaba: la
+        // app empuja "1139536759" y el lead ya estaba como "5491139536759" porque había escrito a la
+        // línea. Quedaban dos chats y lo que se le mandaba por uno contestaba por el otro (30/11/2026).
+        var suffix = phone[^8..];
+        var existingId = await _db.Leads
+            .Where(x => x.ProductKey == req.ProductKey && x.WhatsappPhone != null
+                && x.WhatsappPhone
+                    .Replace(" ", "").Replace("-", "").Replace("+", "")
+                    .Replace("(", "").Replace(")", "").Replace(".", "")
+                    .EndsWith(suffix))
+            .OrderByDescending(x => x.WhatsappPhone == phone)
+            .ThenByDescending(x => x.CreatedAt)
+            .Select(x => (Guid?)x.Id)
+            .FirstOrDefaultAsync(ct);
+        if (existingId is not null)
+            return new LeadIngestResult(LeadIngestOutcome.Duplicate, existingId);
 
         var lead = new Lead
         {
