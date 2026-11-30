@@ -19,8 +19,8 @@ public static class ArcaEfcloudIdeas
     private static readonly (string Prefix, int Fit, string Why)[] Rules =
     {
         // ── Agro ─────────────────────────────────────────────────────────────────────────
-        ("01", 2, "campo: lotes, insumos, gastos y cosechas por campo"),
-        ("011", 2, "cultivos: lotes, insumos aplicados, gastos y rinde por campo"),
+        // Cultivos: casi no figuran en Maps (los campos no tienen ficha); hacienda y contratistas sí.
+        ("01", 1, "campo: lotes, insumos, gastos y cosechas por campo"),
         ("014", 3, "hacienda: caravanas, pesadas, sanidad, compras y ventas (de los primeros leads de EFCloud: un feedlot y una cría)"),
         ("0146", 3, "tambos: litros por día, vacas en ordeñe, sanidad y liquidación de la usina"),
         ("0148", 3, "granjas: lotes de aves, mortandad, alimento y ventas de huevos o pollos"),

@@ -30,8 +30,12 @@ public class ProspectAutopilotService
     public static readonly TimeSpan RepeatAfter = TimeSpan.FromDays(120);
     /// <summary>Mínimo entre dos búsquedas automáticas de la misma app (que no queme las del día de golpe).</summary>
     public static readonly TimeSpan MinGap = TimeSpan.FromMinutes(12);
-    /// <summary>Lo que se espera que rinda una búsqueda antes de tener datos: leads alcanzables por búsqueda.</summary>
-    private const double PriorYield = 1.5, PriorYieldWeight = 2;
+    /// <summary>
+    /// Lo que se espera que rinda una búsqueda antes de tener datos (leads alcanzables por búsqueda): más si el rubro
+    /// tiene términos de Maps escritos a mano, menos si el término sale de la descripción del nomenclador (suele no
+    /// ser como busca la gente). Los datos lo corrigen en las dos direcciones.
+    /// </summary>
+    private const double PriorYieldCurated = 1.5, PriorYieldDerived = 0.4, PriorYieldWeight = 2;
     /// <summary>Recién al día una búsqueda cuenta para el rendimiento (antes sus leads todavía no se analizaron).</summary>
     private static readonly TimeSpan Settle = TimeSpan.FromDays(1);
     /// <summary>Sin línea outbound todavía, la reserva se arma como si mandara esto por día.</summary>
@@ -182,7 +186,8 @@ public class ProspectAutopilotService
             if (free.Count == 0) continue;
             var (a, b) = learning.Posterior(c.Code, c.Idea.Fit);
             var rate = ProspectLearning.SampleBeta(a, b, rng);
-            var yield = ProspectLearning.SampleGamma(reach.GetValueOrDefault(c.Code) + PriorYield * PriorYieldWeight, rng)
+            var priorYield = ArcaSearchTerms.IsCurated(c.Code) ? PriorYieldCurated : PriorYieldDerived;
+            var yield = ProspectLearning.SampleGamma(reach.GetValueOrDefault(c.Code) + priorYield * PriorYieldWeight, rng)
                         / (settled.GetValueOrDefault(c.Code) + PriorYieldWeight);
             var value = rate * yield;
             if (value > bestValue) { bestValue = value; best = (c.Code, c.Description, c.Idea.Fit, free); }

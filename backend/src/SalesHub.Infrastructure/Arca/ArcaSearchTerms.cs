@@ -151,6 +151,7 @@ public static partial class ArcaSearchTerms
         ["960102"] = new[] { "tintorería" },
         ["960300"] = new[] { "casa velatoria", "cochería" },
         ["382010"] = new[] { "chatarrería" },
+        ["811000"] = new[] { "mantenimiento de edificios" },
     };
 
     /// <summary>App de efcloud que le sirve a cada rubro (por código exacto o por prefijo de grupo/división).</summary>
@@ -168,6 +169,12 @@ public static partial class ArcaSearchTerms
             .OrderByDescending(p => p.Prefix.Length)
             .Select(p => p.Product)
             .FirstOrDefault();
+
+    /// <summary>
+    /// El rubro tiene términos de Maps escritos a mano (no derivados de la descripción): el piloto automático los
+    /// prefiere al arrancar, porque los derivados muchas veces no son como busca la gente.
+    /// </summary>
+    public static bool IsCurated(string code) => Curated.ContainsKey(code);
 
     public static IReadOnlyList<string> For(string code, string description)
     {
