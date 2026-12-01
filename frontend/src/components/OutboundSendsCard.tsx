@@ -15,7 +15,8 @@ interface LineNow {
   ready: number;
 }
 interface Send {
-  id: string; leadId: string; name: string; productKey: string | null; line: string; phone: string | null;
+  /** line = nombre de la línea; null si la línea hoy es de otra app (mensaje de cuando era de la anterior). */
+  id: string; leadId: string; name: string; productKey: string | null; line: string | null; phone: string | null;
   city: string | null; rubro: string | null; source: string; score: number;
   /** reserved = mandando / sent / failed. */
   status: string; createdAt: string; sentAt: string | null; repliedAt: string | null; message: string; error: string | null;
@@ -142,7 +143,9 @@ export default function OutboundSendsCard({ colorOf, nameOf }: { colorOf: (k: st
 /** "● playcrew-eric · PlayCrew   3 de 10 hoy   Espaciando entre contactos · próximo 10:32 → Predio Nito (88)". */
 function LineRow({ line, color, appName }: { line: LineNow; color: string; appName: string }) {
   const sending = line.reason.startsWith('Mandando');
-  const status = line.canSend ? 'manda ahora' : line.reason;
+  // "Lista para mandar" sin nadie en la fila no es "manda ahora": no tiene a quién.
+  const idle = line.canSend && !line.next;
+  const status = idle ? 'lista, pero no tiene a nadie para mandar' : line.canSend ? 'manda ahora' : line.reason;
   return (
     <li className="flex items-baseline gap-x-3 gap-y-0.5 flex-wrap text-sm">
       <span className="font-semibold">
@@ -151,13 +154,13 @@ function LineRow({ line, color, appName }: { line: LineNow; color: string; appNa
         <span className="font-normal text-slate-500"> · {appName}</span>
       </span>
       <span className="tabular-nums text-slate-700"><b>{line.used}</b> de {line.cap} hoy</span>
-      <span className={`text-xs ${line.canSend || sending ? 'text-emerald-700 font-medium' : 'text-slate-500'}`}>
+      <span className={`text-xs ${idle ? 'text-amber-700 font-medium' : line.canSend || sending ? 'text-emerald-700 font-medium' : 'text-slate-500'}`}>
         {status}
         {!line.canSend && line.nextAt && <> · próximo <b className="tabular-nums text-slate-700">{when(line.nextAt)}</b></>}
         {line.next ? (
           <> → <Link to={`/conversations?lead=${line.next.leadId}`} className="text-slate-700 hover:underline">{line.next.name}</Link>
             <span className="tabular-nums text-slate-400"> ({line.next.score})</span></>
-        ) : <> · no tiene a nadie listo</>}
+        ) : !idle && <> · no tiene a nadie listo</>}
       </span>
       <span className="text-[11px] text-slate-400 tabular-nums">{line.ready.toLocaleString('es-AR')} listos</span>
     </li>
@@ -166,7 +169,7 @@ function LineRow({ line, color, appName }: { line: LineNow; color: string; appNa
 
 function SendRow({ send: s, color, appName }: { send: Send; color: string; appName: string }) {
   const [open, setOpen] = useState(false);
-  const detail = [s.rubro, s.city, s.source].filter(Boolean).join(' · ');
+  const detail = [s.line, s.rubro, s.city, s.source].filter(Boolean).join(' · ');
   return (
     <tr className="align-top hover:bg-slate-50/60 cursor-pointer" onClick={() => setOpen((o) => !o)}>
       <td className="py-2 pr-3 whitespace-nowrap tabular-nums text-slate-600">{when(s.sentAt ?? s.createdAt)}</td>
@@ -176,7 +179,7 @@ function SendRow({ send: s, color, appName }: { send: Send; color: string; appNa
         </Link>
         <div className="text-[11px] text-slate-500">
           <span className="inline-block w-1.5 h-1.5 rounded-full mr-1 align-middle" style={{ background: color }} />
-          {appName} · {s.line}{detail && <> · {detail}</>}
+          {appName}{detail && <> · {detail}</>}
         </div>
       </td>
       <td className="py-2 pr-3 whitespace-nowrap tabular-nums text-slate-600">{phoneLabel(s.phone)}</td>

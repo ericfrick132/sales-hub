@@ -380,7 +380,7 @@ public class DashboardController : ControllerBase
     public record OutboundNextLead(Guid LeadId, string Name, int Score);
     public record OutboundLineNow(string InstanceName, string Label, string? ProductKey, string? Phone, int Cap, int Used,
         bool CanSend, string Reason, DateTimeOffset? NextAt, OutboundNextLead? Next, int Ready);
-    public record OutboundSend(Guid Id, Guid LeadId, string Name, string? ProductKey, string Line, string? Phone, string? City,
+    public record OutboundSend(Guid Id, Guid LeadId, string Name, string? ProductKey, string? Line, string? Phone, string? City,
         string? Rubro, string Source, int Score, string Status, DateTimeOffset CreatedAt, DateTimeOffset? SentAt,
         DateTimeOffset? RepliedAt, string Message, string? Error);
     public record OutboundSendsResult(int Days, int Total, List<OutboundLineNow> Lines, List<OutboundSend> Sends);
@@ -401,9 +401,15 @@ public class DashboardController : ControllerBase
         var today = SalesHub.Infrastructure.Services.LeadEntryService.TodayAr();
         var since = SalesHub.Infrastructure.Services.LeadEntryService.ArDayStartUtc(today.AddDays(-(days - 1)));
 
-        var labels = (await _db.EvolutionInstances.AsNoTracking()
-                .Select(i => new { i.InstanceName, i.Label }).ToListAsync(ct))
-            .GroupBy(i => i.InstanceName).ToDictionary(g => g.Key, g => g.First().Label ?? g.Key);
+        var instances = (await _db.EvolutionInstances.AsNoTracking()
+                .Select(i => new { i.InstanceName, i.Label, i.ProductKey }).ToListAsync(ct))
+            .GroupBy(i => i.InstanceName).ToDictionary(g => g.Key, g => g.First());
+        // El nombre de la línea es el de HOY: si la línea cambió de app (tel_motorola pasó de TurnosPro a PlayCrew el
+        // 01/12/2026), los mensajes de la app anterior no llevan el nombre nuevo.
+        string? LineLabel(string instance, string? productKey) =>
+            instances.GetValueOrDefault(instance) is { } i
+                ? (i.ProductKey == productKey ? i.Label ?? i.InstanceName : null)
+                : instance;
 
         var query = _db.OutboundContacts.AsNoTracking().Where(c => c.CreatedAt >= since);
         var total = await query.CountAsync(ct);
@@ -417,7 +423,7 @@ public class DashboardController : ControllerBase
             })
             .ToListAsync(ct);
         var sends = rows.Select(c => new OutboundSend(c.Id, c.LeadId, c.Name, c.ProductKey,
-                labels.GetValueOrDefault(c.InstanceName) ?? c.InstanceName, c.WhatsappPhone, c.City,
+                LineLabel(c.InstanceName, c.ProductKey), c.WhatsappPhone, c.City,
                 SalesHub.Infrastructure.Services.Outbound.ProspectScorer.RubroByKey(c.ProspectRubro)?.Label,
                 OutboundSourceLabel(c.Source), c.Score, c.Status, c.CreatedAt, c.SentAt, c.RepliedAt, c.Message, c.Error))
             .ToList();
