@@ -199,8 +199,8 @@ public class AudienceLeadService
         }
         if (items.Count >= limit) return items.Take(limit).ToList();
 
-        // Después, los que no tienen Instagram conocido: el lector lo busca por nombre + zona. La cuenta que
-        // encuentre solo se acepta si coincide el teléfono o la web (ApplyLeadResultAsync).
+        // Después, los que no tienen Instagram conocido: el lector lo busca por nombre + zona y se queda con la
+        // cuenta cuyo nombre coincide (ApplyLeadResultAsync la toma y de ahí sale el WhatsApp).
         var search = await Outbound.OutboundService.EligibleQuery(_db)
             .Where(l => l.Tags.Contains(Outbound.OutboundService.ReservedTag)
                      && l.InstagramCheckedAt == null && l.ProspectEnrichedAt != null
@@ -398,24 +398,9 @@ public class AudienceLeadService
         if (!batches.TryGetValue(lead.ProductKey, out var batch))
             batches[lead.ProductKey] = batch = await _prospects.LoadBatchAsync(lead.ProductKey, ct);
 
-        // Cuenta encontrada POR NOMBRE (el lead no tenía Instagram): se acepta solo si es la misma — coincide el
-        // teléfono (el de su Instagram con el de Maps/web) o el dominio de su web. Con solo el nombre no alcanza:
-        // podría ser otro negocio y le escribiríamos con datos ajenos. Sin confirmar = analizado, sin Instagram.
-        var known = Outbound.OutboundService.InstagramHandleOf(lead.InstagramHandle, lead.Website);
-        var searched = known is null && !string.IsNullOrWhiteSpace(r.Instagram);
-        if (searched && !SameBusiness(lead, r))
-        {
-            await _prospects.ApplyInstagramAsync(lead,
-                new Outbound.ProspectEnricher.InstagramProfile(lead.Id, "", Found: false, null, null, null), batch, ct);
-            _db.LeadNotes.Add(new LeadNote
-            {
-                Id = Guid.NewGuid(), LeadId = lead.Id, Kind = LeadNoteKind.System, CreatedAt = DateTimeOffset.UtcNow,
-                Text = $"Lector de Instagram: encontró @{r.Instagram} por el nombre pero no coincide el teléfono ni la web; no se usa.",
-            });
-            await _db.SaveChangesAsync(ct);
-            return true;
-        }
-
+        // Cuenta encontrada POR NOMBRE (el lead no tenía Instagram): alcanza con el nombre, que ya compara la extensión
+        // (el nombre o el usuario de la cuenta contiene el del negocio). Eric 01/12/2026: "solo necesitamos el nombre y
+        // luego lo enriquecemos por nuestro lado": si su Instagram publica otro WhatsApp, se le escribe a ese.
         var links = new List<string>();
         var waVerified = r.Source is "instagram_link" or "web_whatsapp" || (r.Source == "instagram_bio" && r.WaLine == true);
         if (!string.IsNullOrWhiteSpace(r.Phone) && waVerified)
@@ -429,32 +414,6 @@ public class AudienceLeadService
         await _prospects.ApplyInstagramAsync(lead, profile, batch, ct);
         await _db.SaveChangesAsync(ct);
         return true;
-    }
-
-    /// <summary>¿La cuenta de Instagram encontrada por nombre es de este negocio? Mismo teléfono o mismo dominio web.</summary>
-    private static bool SameBusiness(Lead lead, FinderResult r)
-    {
-        static string? Suffix(string? p)
-        {
-            var d = new string((p ?? "").Where(char.IsDigit).ToArray());
-            return d.Length >= 8 ? d[^8..] : null;
-        }
-        static string? Domain(string? u)
-        {
-            if (string.IsNullOrWhiteSpace(u)) return null;
-            if (!Uri.TryCreate(u.StartsWith("http") ? u : "https://" + u, UriKind.Absolute, out var x)) return null;
-            var h = x.Host.ToLowerInvariant();
-            if (h.StartsWith("www.")) h = h[4..];
-            // Redes y "link en bio" no identifican a nadie.
-            string[] generic = { "instagram.com", "facebook.com", "linktr.ee", "wa.me", "wa.link", "whatsapp.com", "beacons.ai",
-                "taplink.cc", "bio.link", "threads.net", "threads.com", "tiktok.com", "youtube.com", "google.com", "agora.red" };
-            return generic.Any(g => h == g || h.EndsWith("." + g)) ? null : h;
-        }
-        var phone = Suffix(r.Phone);
-        if (phone is not null && (phone == Suffix(lead.WhatsappPhone) || phone == Suffix(lead.RawPhone))) return true;
-        var mine = Domain(lead.Website);
-        if (mine is null) return false;
-        return new[] { r.Website }.Concat(r.Links ?? new List<string>()).Select(Domain).Any(d => d == mine);
     }
 
     public async Task<int> ApplyFinderResultsAsync(IReadOnlyList<FinderResult> results, CancellationToken ct = default)
