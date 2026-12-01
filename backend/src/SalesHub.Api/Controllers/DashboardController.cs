@@ -377,6 +377,121 @@ public class DashboardController : ControllerBase
             .ToList());
     }
 
+    public record EnrichDay(string Date, int Read, int Found);
+    public record EnrichBatch(int Number, string ProductKey, string DisplayName, string? Dataset, string? Competitor,
+        int Total, int ToFind, int Found, int Read, int Pending, int WaitingPlaces, int NotFound, int? EtaDays,
+        List<EnrichDay> Daily, List<OutboundGroup> Sources, DateTimeOffset CreatedAt);
+    public record EnrichReader(string Reader, DateTimeOffset At, bool Alive, string? State, string? Current, string? CurrentApp,
+        int IgToday, int? DailyCap, int? AppVisitCap, Dictionary<string, int> AppToday, DateTimeOffset? RestUntil,
+        DateTimeOffset? BlockedUntil, string? LastError, int? HourStart, int? HourEnd);
+    public record EnrichResult(int Days, List<EnrichBatch> Batches, List<EnrichReader> Readers, int PlacesToday, int PlacesDailyMax);
+
+    /// <summary>
+    /// Enriquecimiento de los listados de la competencia (Eric 30/11/2026: "mostrá el progreso y qué estamos haciendo"):
+    /// por cada batch de la extensión con algo pendiente o actividad en el período, cuántos negocios tiene, a cuántos les
+    /// faltaba el teléfono, cuántos se encontraron y por dónde (Instagram, web, Google, Places, cruce con leads), cuántos
+    /// faltan leer, cuántos esperan Google Places y cuántos se buscaron en todo sin número. Día por día (AR): leídos por
+    /// la extensión y números encontrados. Readers = último latido de cada copia de la extensión (qué está haciendo ahora).
+    /// "Ya tenía teléfono" = del listado del competidor o de un cruce entre listados (mismo criterio que AudienceLeadService).
+    /// </summary>
+    [HttpGet("enrichment")]
+    public async Task<ActionResult<EnrichResult>> Enrichment([FromServices] IConfiguration config,
+        [FromQuery] int days = 7, CancellationToken ct = default)
+    {
+        if (!CurrentUser.IsAdmin(User)) return Forbid();
+        days = Math.Clamp(days, 1, 31);
+        var today = SalesHub.Infrastructure.Services.LeadEntryService.TodayAr();
+        var firstDay = today.AddDays(-(days - 1));
+        var since = SalesHub.Infrastructure.Services.LeadEntryService.ArDayStartUtc(firstDay);
+        var todayStart = SalesHub.Infrastructure.Services.LeadEntryService.ArDayStartUtc(today);
+        static DateOnly Day(DateTimeOffset t) => SalesHub.Infrastructure.Services.LeadEntryService.ArDay(t);
+        static bool HadPhone(string? source) => source == "competidor" || source?.StartsWith("cruce:") == true;
+
+        var batches = await _db.FinderBatches.AsNoTracking()
+            .Where(b => b.Status == "open" || b.ClosedAt >= since)
+            .OrderBy(b => b.Number)
+            .ToListAsync(ct);
+        var ids = batches.Select(b => (Guid?)b.Id).ToList();
+        var rows = await _db.AudienceLeads.AsNoTracking()
+            .Where(a => ids.Contains(a.FinderBatchId))
+            .Select(a => new
+            {
+                a.FinderBatchId, a.Competitor, HasPhone = a.Phone != null, a.PhoneSource, a.FinderStatus,
+                a.FinderCheckedAt, a.PlacesCheckedAt, HasIg = a.Instagram != null,
+            })
+            .ToListAsync(ct);
+        var names = (await _db.Products.AsNoTracking().Select(p => new { p.ProductKey, p.DisplayName }).ToListAsync(ct))
+            .GroupBy(p => p.ProductKey).ToDictionary(g => g.Key, g => g.First().DisplayName);
+
+        // Latidos de la extensión: qué hace cada copia ahora y con qué topes.
+        var readers = new List<EnrichReader>();
+        foreach (var (reader, s, at) in AudienceController.ReaderHeartbeats())
+        {
+            string? Str(string k) => s.TryGetProperty(k, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String ? v.GetString() : null;
+            int? Int(string k) => s.TryGetProperty(k, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.Number ? v.GetInt32() : null;
+            DateTimeOffset? When(string k) => DateTimeOffset.TryParse(Str(k), out var d) ? d : null;
+            var appToday = new Dictionary<string, int>();
+            if (s.TryGetProperty("appToday", out var apps) && apps.ValueKind == System.Text.Json.JsonValueKind.Object)
+                foreach (var p in apps.EnumerateObject())
+                    if (p.Value.ValueKind == System.Text.Json.JsonValueKind.Number) appToday[p.Name] = p.Value.GetInt32();
+            readers.Add(new EnrichReader(reader, at, DateTimeOffset.UtcNow - at < TimeSpan.FromMinutes(10), Str("state"),
+                Str("current"), Str("currentApp"), Int("igToday") ?? 0, Int("dailyCap"), Int("appVisitCap"), appToday,
+                When("restUntil"), When("blockedUntil"), Str("lastError"), Int("hourStart"), Int("hourEnd")));
+        }
+        // Perfiles por día que la extensión le da a cada app (el de la copia viva; 165 desde el 30/11).
+        var perDay = readers.Where(r => r.Alive && r.AppVisitCap > 0).Select(r => r.AppVisitCap!.Value).DefaultIfEmpty(165).Max();
+
+        var result = new List<EnrichBatch>();
+        foreach (var b in batches)
+        {
+            var mine = rows.Where(r => r.FinderBatchId == b.Id).ToList();
+            var found = mine.Where(r => r.HasPhone && !HadPhone(r.PhoneSource)).ToList();
+            var pending = mine.Count(r => r.FinderStatus == null && (!r.HasPhone || r.HasIg));
+            var waitingPlaces = mine.Count(r => !r.HasPhone && r.FinderStatus == "google" && r.PlacesCheckedAt == null);
+            var active = mine.Any(r => r.FinderCheckedAt >= since || r.PlacesCheckedAt >= since);
+            if (pending == 0 && waitingPlaces == 0 && !active) continue;
+
+            var daily = new List<EnrichDay>();
+            for (var i = 0; i < days; i++)
+            {
+                var d = firstDay.AddDays(i);
+                daily.Add(new EnrichDay(d.ToString("yyyy-MM-dd"),
+                    mine.Count(r => r.FinderCheckedAt is { } f && Day(f) == d),
+                    found.Count(r => r.PhoneSource is "google_places" or "lead"
+                        ? r.PlacesCheckedAt is { } p && Day(p) == d
+                        : r.FinderCheckedAt is { } f && Day(f) == d)));
+            }
+            var sources = found.GroupBy(r => EnrichSourceLabel(r.PhoneSource))
+                .Select(g => new OutboundGroup(g.Key, g.Count(),
+                    g.Count(r => (r.PhoneSource is "google_places" or "lead" ? r.PlacesCheckedAt : r.FinderCheckedAt) >= todayStart)))
+                .OrderByDescending(g => g.Total).ThenBy(g => g.Label)
+                .ToList();
+
+            result.Add(new EnrichBatch(b.Number, b.ProductKey, names.GetValueOrDefault(b.ProductKey) is { Length: > 0 } n ? n : b.ProductKey,
+                b.Dataset, mine.Select(r => r.Competitor).FirstOrDefault(c => !string.IsNullOrEmpty(c)),
+                mine.Count, mine.Count(r => !(r.HasPhone && HadPhone(r.PhoneSource))), found.Count,
+                mine.Count(r => r.FinderStatus != null), pending, waitingPlaces,
+                mine.Count(r => !r.HasPhone && r.FinderStatus != null && !(r.FinderStatus == "google" && r.PlacesCheckedAt == null)),
+                pending == 0 ? null : (int)Math.Ceiling(pending / (double)perDay),
+                daily, sources, b.CreatedAt));
+        }
+
+        var placesToday = await _db.AudienceLeads.AsNoTracking().CountAsync(a => a.PlacesCheckedAt >= todayStart, ct);
+        return new EnrichResult(days, result, readers, placesToday, config.GetValue<int?>("Audience:PlacesDailyMax") ?? 100);
+    }
+
+    /// <summary>De dónde salió el número que encontró la búsqueda (phone_source de audience_leads).</summary>
+    private static string EnrichSourceLabel(string? source) => source switch
+    {
+        "instagram_bio" => "Bio de Instagram",
+        "instagram_link" => "Link de Instagram",
+        "web_whatsapp" or "web_tel" => "Su web",
+        "google_panel" => "Google",
+        "google_places" => "Google Places",
+        "lead" => "Ya estaba en leads",
+        _ => source ?? "Otro",
+    };
+
     /// <summary>De dónde se trajo el lead, como se lee en la card de outbound.</summary>
     private static string OutboundSourceLabel(LeadSource s) => s switch
     {

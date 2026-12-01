@@ -45,7 +45,7 @@ const DEFAULTS = {
   googleBlockedUntil: 0, // Google mostró captcha / consentimiento: no se usa por 24 h
   // Reparto por app: cada una tiene su tope diario dentro de los topes de la cuenta; cuando una llega,
   // se sigue con las otras. onlyApps = esta extensión trabaja solo para esas apps (un perfil de Chrome por app).
-  appVisitCap: 85,
+  appVisitCap: 165,     // Eric 30/11: 85 -> 165 (el total de 250 por cuenta no cambia)
   appFollowCap: 65,
   onlyApps: [],
   appToday: { day: '', visits: {}, follows: {} },
@@ -646,6 +646,8 @@ async function heartbeat() {
         blockedUntil: s.blockedUntil > now ? new Date(s.blockedUntil).toISOString() : null,
         lastError: s.lastError || null, queue: s.queue.length, unsynced: s.unsynced.length,
         igToday: igCount(s), followsToday: followCount(s), current: s.queue[0]?.name || null,
+        currentApp: s.queue[0]?.app || null, appToday: appDay(s).visits, appVisitCap: s.appVisitCap, dailyCap: s.dailyCap,
+        hourStart: s.hourStart, hourEnd: s.hourEnd,
         googleToday: s.googleToday?.day === todayKey() ? s.googleToday.n : 0,
         googleBlockedUntil: s.googleBlockedUntil > now ? new Date(s.googleBlockedUntil).toISOString() : null,
         dmStatus: s.dmStatus || null, dmToday: s.dmToday?.day === todayKey() ? s.dmToday.n : 0,
@@ -931,6 +933,8 @@ chrome.runtime.onStartup.addListener(ensureRunning);
 // resultados ya conseguidos se mantienen).
 chrome.runtime.onInstalled.addListener(async (d) => {
   if (d.reason === 'update') await setState({ queue: [], dmHoldUntil: 0, switchBlockedUntil: 0, switchError: '' });
+  // Eric 30/11: el tope por app pasa de 85 a 165 (el total de 250 por cuenta queda igual). Solo si seguía en el viejo.
+  if (d.reason === 'update' && (await chrome.storage.local.get('appVisitCap')).appVisitCap === 85) await setState({ appVisitCap: 165 });
   await ensureRunning();
 });
 chrome.storage.onChanged.addListener((c) => { if (c.apiKey?.newValue) ensureRunning(); });

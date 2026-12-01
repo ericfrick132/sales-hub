@@ -21,6 +21,7 @@ import PosteosHoy from '../components/PosteosHoy';
 import AdLeadsCard from '../components/AdLeadsCard';
 import InstagramFollowCard from '../components/InstagramFollowCard';
 import BotCards from '../components/BotCards';
+import EnrichmentCard from '../components/EnrichmentCard';
 import Atencion from './Atencion';
 import Entradas from './Entradas';
 import AudioAnalytics from './AudioAnalytics';
@@ -117,6 +118,7 @@ export default function DashboardHub() {
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-3 items-start">
         <MetaLeadsCard daily={t?.daily} colorOf={colorOf} nameOf={nameOf} />
         <OutboundCard colorOf={colorOf} />
+        <EnrichmentCard colorOf={colorOf} />
       </div>
 
       <TabbedPage

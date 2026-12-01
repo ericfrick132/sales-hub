@@ -199,6 +199,10 @@ public class AudienceController : ControllerBase
     internal static IEnumerable<object> ReaderStatus() =>
         Heartbeats.OrderByDescending(h => h.Value.At).Select(h => (object)new { account = h.Key, at = h.Value.At, state = h.Value.State });
 
+    /// <summary>Lo mismo, con tipo: "cuenta (vX)", el último estado que mandó y cuándo (Dashboard → Enriquecimiento).</summary>
+    internal static List<(string Reader, JsonElement State, DateTimeOffset At)> ReaderHeartbeats() =>
+        Heartbeats.OrderByDescending(h => h.Value.At).Select(h => (h.Key, h.Value.State, h.Value.At)).ToList();
+
     /// <summary>La extensión avisa cada 2 min qué está haciendo (sin login: header X-Audience-Key).</summary>
     [HttpPost("finder-heartbeat")]
     [AllowAnonymous]
