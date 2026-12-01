@@ -586,15 +586,22 @@ async function refill() {
   const s = await getState();
   if (!s.apiKey || s.queue.length > 0) return;
   const skip = [...s.queue.map((q) => q.key), ...s.unsynced.map((u) => `${u.dataset}|${u.externalId}`)];
-  try {
+  const ask = async (onlyProducts) => {
     const r = await fetch(`${API}/finder-queue`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Audience-Key': s.apiKey },
-      body: JSON.stringify({ limit: 1, skip, excludeProducts: appsDone(s), onlyProducts: ACCOUNT_APP[s.igAccount] ? [ACCOUNT_APP[s.igAccount]] : s.onlyApps })
+      body: JSON.stringify({ limit: 1, skip, excludeProducts: appsDone(s), onlyProducts })
     });
-    if (r.status === 401) { await setState({ lastError: 'sales-hub rechazó la clave: copiala de nuevo desde Públicos.' }); return; }
-    if (!r.ok) return;
-    const items = await r.json();
+    if (r.status === 401) { await setState({ lastError: 'sales-hub rechazó la clave: copiala de nuevo desde Públicos.' }); return null; }
+    return r.ok ? r.json() : null;
+  };
+  try {
+    const own = ACCOUNT_APP[s.igAccount];
+    let items = await ask(own ? [own] : s.onlyApps);
+    if (items === null) return;
+    // Sin nada de su app, lee negocios de las otras (Eric 30/11: los activos de Crossfy de GymHero sin leer desde
+    // octubre). Solo mira: seguir es solo para los de la app de la cuenta (followPending exige ACCOUNT_APP === app).
+    if (!items.length && own) items = (await ask(APPS.filter((a) => a !== own))) || [];
     const fresh = await getState();
     const seen = new Set([...fresh.queue.map((q) => q.key), ...skip]);
     const add = items
