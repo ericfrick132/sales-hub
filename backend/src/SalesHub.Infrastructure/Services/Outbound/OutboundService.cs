@@ -58,6 +58,15 @@ public class OutboundService
         "hola como va? hablo con {negocio}? soy {vendedor} de {app}. armamos sistemas a medida para {rubros}: {que}, " +
         "todo en un solo lugar en vez de excel o papel, y queda andando en 2 o 3 dias. queres que te llame y te cuento mejor?";
 
+    /// <summary>
+    /// Apertura de PlayCrew (01/12/2026, clubes de pádel y tenis de ATC). La del outreach que cerró el 15/11, sin
+    /// agente IA ni recordatorios (no están andando): reserva desde el link, seña por Mercado Pago, todo el club junto.
+    /// </summary>
+    public const string PlayCrewTemplate =
+        "hola como va? hablo con {negocio}? soy {vendedor} de {app}. trabajamos con {rubros}: un sistema donde " +
+        "{clientes} reservan la cancha desde tu link a cualquier hora y {cobro}, y vos ves todo el club en un solo " +
+        "lugar. queres que te llame y te cuento mejor?";
+
     /// <summary>{que} cuando el rubro del lead no es una idea cargada.</summary>
     public const string DefaultWhatWeBuild = "pedidos, stock, clientes y cobros";
 
@@ -66,6 +75,7 @@ public class OutboundService
     {
         ProspectScorer.GymHero => GymHeroTemplate,
         ProspectScorer.EfCloud => EfcloudTemplate,
+        ProspectScorer.PlayCrew => PlayCrewTemplate,
         _ => DefaultTemplate,
     };
 

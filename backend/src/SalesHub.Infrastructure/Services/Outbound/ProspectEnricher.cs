@@ -144,9 +144,10 @@ public partial class ProspectEnricher
             lead.WhatsappPhone = _phone.NormalizeBusiness(waFromWeb, "54");
         }
 
-        // Lo verificado en Instagram no lo pisa la web (salvo que la web también publique el WhatsApp).
+        // Lo verificado en Instagram no lo pisa la web (salvo que la web también publique el WhatsApp). Tampoco el
+        // número de un listado de la competencia: no es de Maps, lo publicó el negocio en su ficha.
         var fromWeb = PhoneOriginFor(lead, waFromWeb);
-        if (lead.PhoneOrigin != "whatsapp-instagram" || fromWeb == "whatsapp-publicado") lead.PhoneOrigin = fromWeb;
+        if (lead.PhoneOrigin is not ("whatsapp-instagram" or "listado") || fromWeb == "whatsapp-publicado") lead.PhoneOrigin = fromWeb;
 
         // Cruce con los listados de la competencia (si aparece ahí, reserva con ese sistema).
         var suffix = Suffix(lead.WhatsappPhone);

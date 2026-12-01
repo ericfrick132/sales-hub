@@ -27,6 +27,11 @@ public enum LeadSource
     // (IgOutreachCoordinator). Nace ya contactado (Sent) y sin teléfono: no lleva cadencia de
     // WhatsApp ni el DM en frío. Si contesta, la charla sigue por el webhook oficial de IG.
     InstagramFollower = 106,
+    // Negocio de un listado de la competencia (audience_leads) pasado al outbound (Eric 01/12/2026: los
+    // clubes de pádel y tenis de ATC para la línea de PlayCrew). El teléfono es el que publicó el negocio
+    // en su ficha del competidor. Es frío como los de Maps y pasa por las mismas reglas del outbound: sale
+    // solo si el lector de la Mac le encuentra el Instagram con ese número y el WhatsApp publicado.
+    Listado = 107,
     BrowserCapture = 200,
     InstagramScraper = 300,
     // Tenant/demo nuevo registrado en el propio producto (TurnosPro/GymHero) que entra

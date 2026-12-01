@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using SalesHub.Core.Domain.Entities;
+using SalesHub.Core.Domain.Enums;
 using SalesHub.Infrastructure.Arca;
 
 namespace SalesHub.Infrastructure.Services.Outbound;
@@ -22,11 +23,15 @@ namespace SalesHub.Infrastructure.Services.Outbound;
 ///   Rubro 15            uno de los rubros que buscamos, confirmado por el nombre.
 ///   Competencia −20     ya usa otro sistema (AgendaPro/Fresha/Booksy; en gimnasios Crossfy/AccesoGym/Mindbody): resta.
 ///   Cadena −10          el mismo nombre en 3+ leads.
+/// Los negocios de un listado de la competencia (<see cref="LeadSource.Listado"/>, 01/12/2026) no tienen
+/// reseñas de Maps: en su lugar suman 25 por venir del listado (el teléfono lo publicó el negocio en su ficha).
 /// </summary>
 public static class ProspectScorer
 {
     public const string TurnosPro = "turnospro";
     public const string GymHero = "gymhero";
+    /// <summary>PlayCrew (clubes de pádel y tenis): outbound desde el 01/12/2026 con los clubes de ATC.</summary>
+    public const string PlayCrew = "playcrew";
     /// <summary>
     /// EFCloud (sistemas a medida) no tiene rubros propios: le sirve cualquier negocio que se maneje con Excel.
     /// Se busca por rubro del nomenclador de ARCA (Eric 30/11/2026) y el rubro del puntaje es ese código.
@@ -92,6 +97,14 @@ public static class ProspectScorer
         new Rubro(GymHero, "gimnasio", "Gimnasio", new[] { "gimnasio" },
             new[] { "gimnasio", "gym", "fitness", "musculacion", "entrenamiento" },
             "gimnasios", "tus socios", "", ""),
+
+        // PlayCrew (01/12/2026): solo pádel y tenis. Los dos dicen "clubes de padel y tenis" en el mensaje.
+        new Rubro(PlayCrew, "padel", "Pádel", new[] { "pádel" },
+            new[] { "padel", "paddle" },
+            "clubes de padel y tenis", "los jugadores", "pagan la seña por mercado pago", "reservan"),
+        new Rubro(PlayCrew, "tenis", "Tenis", new[] { "tenis" },
+            new[] { "tenis", "tennis" },
+            "clubes de padel y tenis", "los jugadores", "pagan la seña por mercado pago", "reservan"),
     };
 
     public static Rubro? RubroByKey(string? key) => Rubros.FirstOrDefault(r => r.Key == key);
@@ -105,6 +118,7 @@ public static class ProspectScorer
     public static Copy CopyFor(string? productKey) => productKey switch
     {
         GymHero => new Copy("gimnasios", "tus socios", "", ""),
+        PlayCrew => new Copy("clubes de padel y tenis", "los jugadores", "pagan la seña por mercado pago", "reservan"),
         EfCloud => new Copy("negocios como el tuyo", "tus clientes", "", ""),
         _ => new Copy("negocios como el tuyo", "tus clientes", "cobras la seña si queres", "toman"),
     };
@@ -186,21 +200,13 @@ public static class ProspectScorer
             parts.Add(new Part("ubicacion", "Ubicación", 0, 25, string.IsNullOrWhiteSpace(lead.City) ? "sin ubicación" : lead.City!));
 
         // ── Reseñas de Google Maps (18 cantidad + 7 nota) ───────────────────────────────
-        var n = lead.TotalReviews ?? 0;
-        var (revPts, revWhy) = n switch
-        {
-            0 => (0, "sin reseñas"),
-            < 5 => (3, $"{n} reseñas (muy nuevo o chico)"),
-            < 20 => (9, $"{n} reseñas"),
-            < 50 => (14, $"{n} reseñas"),
-            < 300 => (18, $"{n} reseñas (activo, con clientela)"),
-            < 800 => (12, $"{n} reseñas (grande)"),
-            _ => (5, $"{n} reseñas (cadena o muy grande)"),
-        };
-        var r = lead.Rating;
-        var ratePts = r switch { >= 4.7 => 7, >= 4.4 => 5, >= 4.0 => 2, _ => 0 };
-        var rateWhy = r is null ? "sin nota" : $"nota {r.Value.ToString("0.0", CultureInfo.InvariantCulture)}";
-        parts.Add(new Part("resenas", "Reseñas Maps", revPts + ratePts, 25, $"{revWhy}, {rateWhy}"));
+        // Un negocio de un listado de la competencia no tiene ficha de Maps: suma por venir del listado.
+        if (lead.Source == LeadSource.Listado && lead.TotalReviews is null)
+            parts.Add(new Part("listado", "Listado de la competencia", 25, 25, string.IsNullOrWhiteSpace(lead.BookingPlatform)
+                ? "dejó de usar el sistema de la competencia (el teléfono lo publicó en su ficha)"
+                : "está en el listado de la competencia (el teléfono lo publicó en su ficha)"));
+        else
+            parts.Add(ReviewsPart(lead));
 
         parts.Add(WhatsappPart(lead));
         parts.Add(DigitalPart(lead));
@@ -219,6 +225,25 @@ public static class ProspectScorer
         return new Result(score, rubro?.Key, zone?.Label, parts);
     }
 
+    private static Part ReviewsPart(Lead lead)
+    {
+        var n = lead.TotalReviews ?? 0;
+        var (revPts, revWhy) = n switch
+        {
+            0 => (0, "sin reseñas"),
+            < 5 => (3, $"{n} reseñas (muy nuevo o chico)"),
+            < 20 => (9, $"{n} reseñas"),
+            < 50 => (14, $"{n} reseñas"),
+            < 300 => (18, $"{n} reseñas (activo, con clientela)"),
+            < 800 => (12, $"{n} reseñas (grande)"),
+            _ => (5, $"{n} reseñas (cadena o muy grande)"),
+        };
+        var r = lead.Rating;
+        var ratePts = r switch { >= 4.7 => 7, >= 4.4 => 5, >= 4.0 => 2, _ => 0 };
+        var rateWhy = r is null ? "sin nota" : $"nota {r.Value.ToString("0.0", CultureInfo.InvariantCulture)}";
+        return new Part("resenas", "Reseñas Maps", revPts + ratePts, 25, $"{revWhy}, {rateWhy}");
+    }
+
     // ── WhatsApp / de dónde salió el número (20) ───────────────────────────────────────
     private static Part WhatsappPart(Lead lead)
     {
@@ -231,6 +256,7 @@ public static class ProspectScorer
             "instagram" => (12, "número del Instagram"),
             "web" => (8, "número de su web"),
             "maps-fijo" => (4, "fijo de Google Maps"),
+            "listado" => (14, "celular que publicó en su ficha de la competencia"),
             _ => (6, "número sin origen claro"),
         };
         if (lead.WhatsappValidated && waPts < 12) { waPts = 12; waWhy += " (verificado en WhatsApp)"; }
@@ -451,11 +477,20 @@ public static class ProspectScorer
         ("boxmagic", "BoxMagic"), ("fitcolatam", "Fitco"), ("resawod", "Resawod"), ("agendapro", "AgendaPro"),
     };
 
+    /// <summary>Sistemas de reserva de canchas (PlayCrew). Un club que ya reserva con PlayCrew es cliente.</summary>
+    public static readonly IReadOnlyList<(string Host, string Name)> CourtPlatforms = new[]
+    {
+        ("playcrew", "PlayCrew (ya es cliente)"),
+        ("atcsports", "ATC Sports"), ("alquilatucancha", "ATC Sports"), ("playtomic", "Playtomic"),
+        ("matchpoint", "Matchpoint"), ("easycancha", "EasyCancha"), ("reservatucancha", "Reservá tu cancha"),
+    };
+
     /// <summary>Los sistemas de la competencia de esa app (los de turnos para todo lo que no sea GymHero).</summary>
     public static IReadOnlyList<(string Host, string Name)> PlatformsFor(string? productKey) =>
         productKey switch
         {
             GymHero => GymPlatforms,
+            PlayCrew => CourtPlatforms,
             // Un sistema de turnos no compite con un sistema a medida; un sistema de gestión sí.
             EfCloud => ManagementSystems,
             _ => BookingPlatforms,

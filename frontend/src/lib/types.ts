@@ -85,6 +85,9 @@ export const LEAD_SOURCE_LABEL: Record<LeadSource, string> = {
   ManualWhatsApp: 'WhatsApp',
   ManualWeb: 'Web',
   Remarketing: 'Remarketing (historial WhatsApp)',
+  Competencia: 'Competencia (llamada)',
+  InstagramFollower: 'Seguidor de Instagram',
+  Listado: 'Listado de la competencia',
   BrowserCapture: 'Captura web',
   InstagramScraper: 'Instagram (scraper)',
   DemoSignup: 'Demo / alta producto',
@@ -108,6 +111,7 @@ export const CRM_SOURCES = [
   { value: 'GooglePlaces', label: 'Google Maps' },
   { value: 'ApifyGoogleMaps', label: 'Maps (Apify)' },
   { value: 'InstagramScraper', label: 'Instagram' },
+  { value: 'Listado', label: 'Listado de la competencia (outbound)' },
 ];
 
 export const LEAD_STATUS_LABEL: Record<LeadStatus, string> = {
@@ -128,6 +132,7 @@ export type LeadSource =
   | 'GooglePlaces' | 'ApifyGoogleMaps' | 'ApifyMetaAdsLibrary'
   | 'ApifyInstagram' | 'ApifyFacebookPages' | 'Manual'
   | 'ManualMaps' | 'ManualInstagram' | 'ManualWhatsApp' | 'ManualWeb' | 'Remarketing'
+  | 'Competencia' | 'InstagramFollower' | 'Listado'
   | 'BrowserCapture' | 'InstagramScraper' | 'DemoSignup' | 'ProductReengage'
   | 'WhatsAppAd' | 'ProductOnboarding' | 'MetaLeadAd' | 'WhatsAppInbound' | 'InstagramDm';
 

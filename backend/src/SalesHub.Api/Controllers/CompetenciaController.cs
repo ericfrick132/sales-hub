@@ -4,14 +4,17 @@ using Microsoft.EntityFrameworkCore;
 using SalesHub.Core.Domain.Entities;
 using SalesHub.Core.Domain.Enums;
 using SalesHub.Infrastructure.Persistence;
+using SalesHub.Infrastructure.Services.Outbound;
 
 namespace SalesHub.Api.Controllers;
 
 /// <summary>
 /// Tab "Competencia" del CRM: los negocios de los listados de la competencia (audience_leads) que ya tienen
 /// teléfono, para LLAMARLOS en frío (deck "Cold calling EF Cloud"). La ven todos y no se reparte: lista común,
-/// cada uno toma el siguiente. Nunca se les escribe solos: recién con interés o demo agendada se crea el lead
-/// del Pipeline con origen <see cref="LeadSource.Competencia"/> (sin cadencia, sin bot, sin DM automático).
+/// cada uno toma el siguiente. Recién con interés o demo agendada se crea el lead del Pipeline con origen
+/// <see cref="LeadSource.Competencia"/> (sin cadencia, sin bot, sin DM automático). Excepción (01/12/2026): los que
+/// se pasaron a la línea outbound (<see cref="LeadSource.Listado"/>); el primero que llega se lo queda: si la línea
+/// ya les escribió no aparecen para llamar, y si los llamaron antes la línea ya no les escribe.
 /// </summary>
 [ApiController]
 [Route("api/competencia")]
@@ -45,7 +48,10 @@ public class CompetenciaController : ControllerBase
         [FromQuery] int limit = 100, CancellationToken ct = default)
     {
         var now = DateTimeOffset.UtcNow;
-        var all = _db.AudienceLeads.AsNoTracking().Where(a => a.Phone != null || a.SecondaryPhone != null);
+        var all = _db.AudienceLeads.AsNoTracking().Where(a => a.Phone != null || a.SecondaryPhone != null)
+            // Los que ya recibieron el WhatsApp de la línea outbound (sin que nadie los llamara) no se llaman encima:
+            // si contestan, los sigue la persona de la app.
+            .Where(a => a.CallStatus != null || a.LeadId == null || !_db.Leads.Any(l => l.Id == a.LeadId && l.SentAt != null));
 
         var filtered = all;
         if (!string.IsNullOrWhiteSpace(productKey)) filtered = filtered.Where(a => a.ProductKey == productKey);
@@ -131,6 +137,28 @@ public class CompetenciaController : ControllerBase
         a.NextCallAt = req.Result is "volver" or "demo" ? req.NextAt : null;
         a.UpdatedAt = now;
 
+        // Pasado al outbound (LeadSource.Listado) y todavía sin el WhatsApp: como ya lo llamaron, la línea no le
+        // escribe. Si le interesó, ese lead pasa a ser de quien llamó, igual que cualquier lead de Competencia.
+        if (a.LeadId is { } reservedId
+            && await _db.Leads.FirstOrDefaultAsync(l => l.Id == reservedId && l.Source == LeadSource.Listado && l.SentAt == null, ct)
+                is { } reserved)
+        {
+            if (!reserved.Tags.Contains(OutboundService.ExcludedTag))
+                reserved.Tags = reserved.Tags.Append(OutboundService.ExcludedTag).ToList();
+            if (req.Result is "demo" or "interesado")
+            {
+                reserved.Source = LeadSource.Competencia;
+                reserved.SellerId = me == Guid.Empty ? null : me;
+                reserved.AssignedAt = now;
+                reserved.ManualAssignedAt = now;
+                reserved.BotMutedAt = now;
+                reserved.Status = req.Result == "demo" ? LeadStatus.DemoScheduled : LeadStatus.Interested;
+                reserved.DemoScheduledAt = req.Result == "demo" ? req.NextAt : null;
+                reserved.Notes = Cut(string.Join("\n", new[] { reserved.Notes, CallNotes(a) }.Where(x => !string.IsNullOrWhiteSpace(x))), 4000);
+            }
+            reserved.UpdatedAt = now;
+        }
+
         if (req.Result is "demo" or "interesado" && a.LeadId is null)
         {
             var phone = a.Phone ?? a.SecondaryPhone!;
@@ -143,13 +171,7 @@ public class CompetenciaController : ControllerBase
         if (req.Result is "demo" or "interesado" && a.LeadId is null)
         {
             var phone = a.Phone ?? a.SecondaryPhone!;
-            var notes = string.Join("\n", new[]
-            {
-                $"Competencia: {a.Competitor} ({(a.Segment == "baja" ? "se dio de baja" : "lo usa")})",
-                a.SecondaryPhone is not null && a.Phone is not null ? $"Otro teléfono: {a.SecondaryPhone}" : null,
-                string.IsNullOrWhiteSpace(a.CallReason) ? null : $"Motivo: {a.CallReason}",
-                string.IsNullOrWhiteSpace(a.CallNotes) ? null : a.CallNotes,
-            }.Where(x => x is not null));
+            var notes = CallNotes(a);
             var lead = new Lead
             {
                 Id = Guid.NewGuid(),
@@ -194,6 +216,14 @@ public class CompetenciaController : ControllerBase
         await _db.SaveChangesAsync(ct);
         return Ok(new { a.Id, a.CallStatus, a.NextCallAt, a.LeadId });
     }
+
+    private static string CallNotes(AudienceLead a) => string.Join("\n", new[]
+    {
+        $"Competencia: {a.Competitor} ({(a.Segment == "baja" ? "se dio de baja" : "lo usa")})",
+        a.SecondaryPhone is not null && a.Phone is not null ? $"Otro teléfono: {a.SecondaryPhone}" : null,
+        string.IsNullOrWhiteSpace(a.CallReason) ? null : $"Motivo: {a.CallReason}",
+        string.IsNullOrWhiteSpace(a.CallNotes) ? null : a.CallNotes,
+    }.Where(x => x is not null));
 
     private static string? Cut(string? s, int max) =>
         string.IsNullOrWhiteSpace(s) ? null : s.Length <= max ? s.Trim() : s[..max].Trim();

@@ -114,7 +114,8 @@ const WINDOW_CHIPS: { key: WindowFilter; label: string; dot?: string }[] = [
 const SOURCE_LABEL: Record<string, string> = {
   WhatsAppAd: 'Anuncio WhatsApp', WhatsAppInbound: 'Escribió solo', MetaLeadAd: 'Form de Meta', DemoSignup: 'Se registró en la app',
   ProductReengage: 'Re-enganche', ProductOnboarding: 'Onboarding app', GooglePlaces: 'Google Maps', ApifyGoogleMaps: 'Google Maps',
-  InstagramScraper: 'Instagram', ManualWhatsApp: 'Manual', Remarketing: 'Remarketing', InstagramDm: 'DM de Instagram'
+  InstagramScraper: 'Instagram', ManualWhatsApp: 'Manual', Remarketing: 'Remarketing', InstagramDm: 'DM de Instagram',
+  Competencia: 'Competencia (llamada)', Listado: 'Listado de la competencia'
 };
 
 const AUDIO_EXT = /\.(opus|ogg|oga|mp3|m4a|aac|wav|amr|weba)$/i;
