@@ -22,6 +22,7 @@ import AdLeadsCard from '../components/AdLeadsCard';
 import InstagramFollowCard from '../components/InstagramFollowCard';
 import BotCards from '../components/BotCards';
 import EnrichmentCard from '../components/EnrichmentCard';
+import OutboundSendsCard from '../components/OutboundSendsCard';
 import Atencion from './Atencion';
 import Entradas from './Entradas';
 import AudioAnalytics from './AudioAnalytics';
@@ -120,6 +121,7 @@ export default function DashboardHub() {
         <OutboundCard colorOf={colorOf} />
         <EnrichmentCard colorOf={colorOf} />
       </div>
+      <OutboundSendsCard colorOf={colorOf} nameOf={nameOf} />
 
       <TabbedPage
         tabs={[

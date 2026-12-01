@@ -377,6 +377,71 @@ public class DashboardController : ControllerBase
             .ToList());
     }
 
+    public record OutboundNextLead(Guid LeadId, string Name, int Score);
+    public record OutboundLineNow(string InstanceName, string Label, string? ProductKey, string? Phone, int Cap, int Used,
+        bool CanSend, string Reason, DateTimeOffset? NextAt, OutboundNextLead? Next, int Ready);
+    public record OutboundSend(Guid Id, Guid LeadId, string Name, string? ProductKey, string Line, string? Phone, string? City,
+        string? Rubro, string Source, int Score, string Status, DateTimeOffset CreatedAt, DateTimeOffset? SentAt,
+        DateTimeOffset? RepliedAt, string Message, string? Error);
+    public record OutboundSendsResult(int Days, int Total, List<OutboundLineNow> Lines, List<OutboundSend> Sends);
+
+    /// <summary>
+    /// Todos los mensajes que abrió la línea outbound (Eric 01/12/2026: "mostrá en el dashboard todos los outbounds que
+    /// se están enviando"): uno por contacto nuevo, de todas las líneas, el último primero, con su estado (mandando,
+    /// enviado, falló, contestó) y el texto que salió. Arriba, cada línea prendida ahora: cuántos lleva hoy, por qué
+    /// espera y a quién le toca después (el primero de la fila; si no tiene WhatsApp se saltea al mandar).
+    /// </summary>
+    [HttpGet("outbound-sends")]
+    public async Task<ActionResult<OutboundSendsResult>> OutboundSends(
+        [FromServices] SalesHub.Infrastructure.Services.Outbound.OutboundService outbound,
+        [FromQuery] int days = 7, CancellationToken ct = default)
+    {
+        if (!CurrentUser.IsAdmin(User)) return Forbid();
+        days = Math.Clamp(days, 1, 90);
+        var today = SalesHub.Infrastructure.Services.LeadEntryService.TodayAr();
+        var since = SalesHub.Infrastructure.Services.LeadEntryService.ArDayStartUtc(today.AddDays(-(days - 1)));
+
+        var labels = (await _db.EvolutionInstances.AsNoTracking()
+                .Select(i => new { i.InstanceName, i.Label }).ToListAsync(ct))
+            .GroupBy(i => i.InstanceName).ToDictionary(g => g.Key, g => g.First().Label ?? g.Key);
+
+        var query = _db.OutboundContacts.AsNoTracking().Where(c => c.CreatedAt >= since);
+        var total = await query.CountAsync(ct);
+        var rows = await query
+            .OrderByDescending(c => c.CreatedAt)
+            .Take(500)
+            .Select(c => new
+            {
+                c.Id, c.LeadId, c.InstanceName, c.Lead!.Name, c.Lead.ProductKey, c.Lead.WhatsappPhone, c.Lead.City,
+                c.Lead.ProspectRubro, c.Lead.Source, c.Score, c.Status, c.CreatedAt, c.SentAt, c.RepliedAt, c.Message, c.Error,
+            })
+            .ToListAsync(ct);
+        var sends = rows.Select(c => new OutboundSend(c.Id, c.LeadId, c.Name, c.ProductKey,
+                labels.GetValueOrDefault(c.InstanceName) ?? c.InstanceName, c.WhatsappPhone, c.City,
+                SalesHub.Infrastructure.Services.Outbound.ProspectScorer.RubroByKey(c.ProspectRubro)?.Label,
+                OutboundSourceLabel(c.Source), c.Score, c.Status, c.CreatedAt, c.SentAt, c.RepliedAt, c.Message, c.Error))
+            .ToList();
+
+        var lines = new List<OutboundLineNow>();
+        foreach (var l in await _db.EvolutionInstances.AsNoTracking()
+                     .Where(i => i.SellerId == null && i.OutboundCap > 0).OrderBy(i => i.CreatedAt).ToListAsync(ct))
+        {
+            var state = await outbound.StateAsync(l, ct);
+            OutboundNextLead? next = null;
+            var ready = 0;
+            if (!string.IsNullOrWhiteSpace(l.ProductKey))
+            {
+                var candidates = outbound.CandidatesFor(l);
+                ready = await candidates.CountAsync(ct);
+                next = await candidates.Select(x => new OutboundNextLead(x.Id, x.Name, x.ProspectScore ?? 0)).FirstOrDefaultAsync(ct);
+            }
+            lines.Add(new OutboundLineNow(l.InstanceName, l.Label ?? l.InstanceName, l.ProductKey, l.ConnectedPhoneNumber,
+                state.Cap, state.Used, state.CanSend, state.Reason, state.NextAt, next, ready));
+        }
+
+        return new OutboundSendsResult(days, total, lines, sends);
+    }
+
     public record EnrichDay(string Date, int Read, int Found);
     public record EnrichBatch(int Number, string ProductKey, string DisplayName, string? Dataset, string? Competitor,
         int Total, int ToFind, int Found, int Read, int Pending, int WaitingPlaces, int NotFound, int? EtaDays,
