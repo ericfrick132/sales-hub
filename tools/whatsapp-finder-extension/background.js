@@ -55,6 +55,7 @@ const DEFAULTS = {
   // Estas cuatro se guardaban pero getState() solo lee lo que está en DEFAULTS: el candado nunca frenaba, el
   // estado de los DMs nunca llegaba a sales-hub y la pausa manual se perdía al reiniciar Chrome.
   igBusy: null,         // candado de la pestaña de Instagram: { owner, at }
+  runStartedAt: 0,      // paso de lectura en curso (el vigilante del latido no lo pisa)
   dmStatus: '',         // último estado de los DMs (va a sales-hub en el latido)
   dmToday: { day: '', n: 0 },
   pausedByUser: false,
@@ -625,6 +626,7 @@ async function reloadIfUpdated() {
 // Estado de la extensión a sales-hub (Públicos lo muestra): versión, cuenta, qué está haciendo.
 async function heartbeat() {
   await reloadIfUpdated();
+  await watchdog();
   const s = await getState();
   if (!s.apiKey) return;
   const now = Date.now();
@@ -793,6 +795,33 @@ async function checkAccount() {
   } catch { return null; /* se vuelve a mirar en el próximo turno */ }
 }
 
+const LOOKUP_TIMEOUT_MS = 3 * 60_000;
+
+// El paso de lectura con red: si revienta o se corta, igual queda agendado el próximo.
+async function runGuarded() {
+  await setState({ runStartedAt: Date.now() });
+  try {
+    await runOne();
+  } catch (e) {
+    await setState({ lastError: `fallo un paso: ${String(e?.message || e).slice(0, 120)}` });
+    await schedule(60_000);
+  } finally {
+    await setState({ runStartedAt: 0 });
+  }
+}
+
+// Vigilante (cada 2 min, en el latido): prendida, sin alarma de lectura y sin un paso en curso = el último paso
+// murió sin agendar el siguiente (Chrome lo cortó). Se retoma sola en vez de quedar trabada hasta reiniciar Chrome.
+async function watchdog() {
+  const s = await getState();
+  if (!s.apiKey || !s.running) return;
+  if (await chrome.alarms.get(ALARM)) return;
+  if (s.runStartedAt && Date.now() - s.runStartedAt < 6 * 60_000) return;
+  if (s.igBusy?.owner === 'lookup') await setState({ igBusy: null });
+  await setState({ runStartedAt: 0, lastError: 'se habia trabado la lectura: retomada sola' });
+  await schedule(5_000);
+}
+
 async function runOne() {
   {
     const s0 = await getState();
@@ -816,7 +845,13 @@ async function runOne() {
   let r;
   let error = '';
   try {
-    r = await lookup(item, s);
+    // Chrome corta un evento del service worker a los 5 min: si una página se cuelga, el paso se cortaba sin
+    // agendar el siguiente y la lectura quedaba muerta (02/12, 15:50: "Espacio Pilates Florida"). Con tope,
+    // el negocio va a reintento y el paso termina siempre.
+    r = await Promise.race([
+      lookup(item, s),
+      sleep(LOOKUP_TIMEOUT_MS).then(() => { throw new Error('se colgo la pagina (mas de 3 min)'); })
+    ]);
     if (r.igUsed && Math.random() < 0.25) await igIdle((await workTabs()).ig).catch(() => {});
   } catch (e) {
     error = String(e?.message || e);
@@ -884,7 +919,7 @@ async function runOne() {
 }
 
 chrome.alarms.onAlarm.addListener((a) => {
-  if (a.name === ALARM) runOne();
+  if (a.name === ALARM) runGuarded();
   if (a.name === 'heartbeat') heartbeat();
   if (a.name === DM_ALARM) dmTick();
   if (a.name === MAPS_ALARM) mapsTick();
