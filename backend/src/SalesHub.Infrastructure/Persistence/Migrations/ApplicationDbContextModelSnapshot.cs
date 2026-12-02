@@ -1499,6 +1499,10 @@ namespace SalesHub.Infrastructure.Persistence.Migrations
                         .HasDefaultValue(0)
                         .HasColumnName("outbound_cap");
 
+                    b.Property<string>("OutboundFollowupTemplate")
+                        .HasColumnType("text")
+                        .HasColumnName("outbound_followup_template");
+
                     b.Property<int>("OutboundMinScore")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
@@ -4347,6 +4351,10 @@ namespace SalesHub.Infrastructure.Persistence.Migrations
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)")
                         .HasColumnName("error");
+
+                    b.Property<DateTimeOffset?>("FollowupSentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("followup_sent_at");
 
                     b.Property<string>("InstanceName")
                         .IsRequired()

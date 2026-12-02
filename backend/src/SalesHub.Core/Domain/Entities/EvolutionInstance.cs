@@ -107,6 +107,13 @@ public class EvolutionInstance
     /// <summary>Mensaje de apertura. null = el de siempre (OutboundService.DefaultTemplate).</summary>
     public string? OutboundTemplate { get; set; }
 
+    /// <summary>
+    /// Segundo mensaje de la apertura: sale solo cuando el lead contesta la primera (Eric 02/12/2026: apertura en
+    /// dos tiempos, "hablo con X? ... te queria hacer una consulta" y después esto). null = sin segundo: el pase a
+    /// la persona sale con la primera respuesta, como siempre.
+    /// </summary>
+    public string? OutboundFollowupTemplate { get; set; }
+
     /// <summary>Outbound en pausa (no manda nada nuevo hasta que se reanude).</summary>
     public DateTimeOffset? OutboundPausedAt { get; set; }
 

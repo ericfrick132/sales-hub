@@ -33,11 +33,11 @@ public class OutboundController : ControllerBase
     }
 
     public record ContactDto(Guid LeadId, string Name, int Score, string Status, DateTimeOffset CreatedAt,
-        DateTimeOffset? SentAt, DateTimeOffset? RepliedAt, string Message, string? Error);
+        DateTimeOffset? SentAt, DateTimeOffset? RepliedAt, string Message, string? Error, DateTimeOffset? FollowupSentAt);
 
     public record LineDto(Guid Id, string InstanceName, string Label, string? Phone, string Status, bool ListenOnly,
         string? ProductKey, int Cap, int Used, int Total, int MinScore, List<string> Rubros, string? SenderName,
-        string? SenderNameEffective, string? Template, bool Paused, bool RequireWhatsapp, bool CanSend, string Reason, DateTimeOffset? NextAt,
+        string? SenderNameEffective, string? Template, string? FollowupTemplate, bool Paused, bool RequireWhatsapp, bool CanSend, string Reason, DateTimeOffset? NextAt,
         int Eligible, List<ContactDto> Contacts);
 
     /// <summary>Todo lo de la pestaña: las líneas outbound, los teléfonos que se pueden pasar a outbound y los catálogos.</summary>
@@ -102,17 +102,17 @@ public class OutboundController : ControllerBase
         var contacts = await _db.OutboundContacts.AsNoTracking()
             .Where(c => c.InstanceName == l.InstanceName)
             .OrderByDescending(c => c.CreatedAt)
-            .Select(c => new ContactDto(c.LeadId, c.Lead!.Name, c.Score, c.Status, c.CreatedAt, c.SentAt, c.RepliedAt, c.Message, c.Error))
+            .Select(c => new ContactDto(c.LeadId, c.Lead!.Name, c.Score, c.Status, c.CreatedAt, c.SentAt, c.RepliedAt, c.Message, c.Error, c.FollowupSentAt))
             .ToListAsync(ct);
         var eligible = l.ProductKey is null ? 0 : await _outbound.CandidatesFor(l).CountAsync(ct);
         return new LineDto(l.Id, l.InstanceName, l.Label ?? l.InstanceName, l.ConnectedPhoneNumber, l.Status.ToString(),
             l.ListenOnly, l.ProductKey, l.OutboundCap, state.Used, await _outbound.TotalAsync(l.InstanceName, ct), l.OutboundMinScore, l.OutboundRubros, l.OutboundSenderName,
-            await _outbound.SenderNameAsync(l, ct), l.OutboundTemplate, l.OutboundPausedAt is not null,
+            await _outbound.SenderNameAsync(l, ct), l.OutboundTemplate, l.OutboundFollowupTemplate, l.OutboundPausedAt is not null,
             l.OutboundRequireWhatsapp, state.CanSend, state.Reason, state.NextAt, eligible, contacts);
     }
 
     public record SaveLineRequest(int Cap, int MinScore, List<string>? Rubros, string? SenderName, string? Template, bool Paused,
-        bool RequireWhatsapp = true);
+        bool RequireWhatsapp = true, string? FollowupTemplate = null);
 
     /// <summary>
     /// Prende/edita el outbound de un teléfono (sin vendedor). El tope es de contactos nuevos por día; 0 lo
@@ -140,6 +140,7 @@ public class OutboundController : ControllerBase
         line.OutboundRubros = rubros;
         line.OutboundSenderName = string.IsNullOrWhiteSpace(req.SenderName) ? null : req.SenderName.Trim()[..Math.Min(40, req.SenderName.Trim().Length)];
         line.OutboundTemplate = template;
+        line.OutboundFollowupTemplate = string.IsNullOrWhiteSpace(req.FollowupTemplate) ? null : req.FollowupTemplate.Trim();
         line.OutboundPausedAt = req.Paused ? (line.OutboundPausedAt ?? DateTimeOffset.UtcNow) : null;
         line.OutboundRequireWhatsapp = req.RequireWhatsapp;
         if (cap > 0 && line.ListenOnly)
@@ -166,6 +167,8 @@ public class OutboundController : ControllerBase
         {
             leadId = l.Id, l.Name, score = l.ProspectScore,
             message = CopyStyle.Clean(_outbound.Render(l, product, line, sender)),
+            followup = string.IsNullOrWhiteSpace(line.OutboundFollowupTemplate) ? null
+                : CopyStyle.Clean(_outbound.RenderFollowup(l, product, line, sender)),
         }));
     }
 

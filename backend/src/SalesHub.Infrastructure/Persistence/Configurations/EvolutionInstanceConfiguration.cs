@@ -39,6 +39,7 @@ public class EvolutionInstanceConfiguration : IEntityTypeConfiguration<Evolution
             .HasDefaultValueSql("'{}'::text[]");
         b.Property(x => x.OutboundSenderName).HasMaxLength(40);
         b.Property(x => x.OutboundTemplate).HasColumnType("text");
+        b.Property(x => x.OutboundFollowupTemplate).HasColumnType("text");
         b.Property(x => x.ConnectedPhoneNumber).HasMaxLength(32);
         b.Property(x => x.Status).HasConversion<int>();
         b.Property(x => x.LastQrCodeBase64).HasColumnType("text");

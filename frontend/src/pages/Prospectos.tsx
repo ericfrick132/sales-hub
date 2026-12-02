@@ -19,13 +19,13 @@ type Detail = { rubro: string | null; zona: string | null; parts: Part[] };
 
 type Contact = {
   leadId: string; name: string; score: number; status: string; createdAt: string;
-  sentAt: string | null; repliedAt: string | null; message: string; error: string | null;
+  sentAt: string | null; repliedAt: string | null; message: string; error: string | null; followupSentAt: string | null;
 };
 
 type Line = {
   id: string; instanceName: string; label: string; phone: string | null; status: string; listenOnly: boolean;
   productKey: string | null; cap: number; used: number; total: number; minScore: number; rubros: string[];
-  senderName: string | null; senderNameEffective: string | null; template: string | null; paused: boolean;
+  senderName: string | null; senderNameEffective: string | null; template: string | null; followupTemplate: string | null; paused: boolean;
   requireWhatsapp: boolean;
   canSend: boolean; reason: string; nextAt: string | null; eligible: number; contacts: Contact[];
 };
@@ -995,11 +995,12 @@ function LineCard({ line, info, onQr }: { line: Line; info: Info; onQr: () => vo
   const qc = useQueryClient();
   const initial = () => ({
     cap: line.cap, minScore: line.minScore, rubros: line.rubros, senderName: line.senderName ?? '',
-    template: line.template ?? info.defaultTemplates?.[line.productKey ?? ''] ?? info.defaultTemplate, paused: line.paused, requireWhatsapp: line.requireWhatsapp,
+    template: line.template ?? info.defaultTemplates?.[line.productKey ?? ''] ?? info.defaultTemplate, followupTemplate: line.followupTemplate ?? '',
+    paused: line.paused, requireWhatsapp: line.requireWhatsapp,
   });
   const [form, setForm] = useState(initial);
-  const [preview, setPreview] = useState<{ leadId: string; name: string; score: number; message: string }[] | null>(null);
-  useEffect(() => { setForm(initial()); }, [line.id, line.cap, line.minScore, line.senderName, line.template, line.paused, line.requireWhatsapp, line.rubros.join(',')]);
+  const [preview, setPreview] = useState<{ leadId: string; name: string; score: number; message: string; followup: string | null }[] | null>(null);
+  useEffect(() => { setForm(initial()); }, [line.id, line.cap, line.minScore, line.senderName, line.template, line.followupTemplate, line.paused, line.requireWhatsapp, line.rubros.join(',')]);
 
   const save = useMutation({
     mutationFn: async (f: typeof form) => (await api.put<Line>(`/outbound/lines/${line.id}`, f)).data,
@@ -1083,6 +1084,16 @@ function LineCard({ line, info, onQr }: { line: Line; info: Info; onQr: () => vo
         </div>
       </label>
 
+      <label className="block space-y-1">
+        <div className="text-slate-600">Segundo mensaje (sale solo cuando contesta)</div>
+        <textarea className="input w-full font-mono text-xs" rows={3} placeholder="Vacío = sin segundo mensaje: te pasa la charla con la primera respuesta"
+          value={form.followupTemplate} onChange={(e) => setForm({ ...form, followupTemplate: e.target.value })} />
+        <div className="text-[11px] text-slate-400">
+          Sale un minuto después de que deja de escribir. No sale si dice que no, que es otro número o que ya tiene sistema, ni si ya le
+          escribiste a mano: ahí te pasa la charla directo. Si sale, te la pasa cuando contesta este. Mismos {'{placeholders}'} que el primero.
+        </div>
+      </label>
+
       <div className="flex flex-wrap gap-2">
         <button className="btn-primary" disabled={!dirty || save.isPending} onClick={() => save.mutate(form)}>Guardar</button>
         <button className="btn-secondary" onClick={loadPreview}>Ver a quién le escribe y qué</button>
@@ -1095,6 +1106,7 @@ function LineCard({ line, info, onQr }: { line: Line; info: Info; onQr: () => vo
             <div key={p.leadId} className="rounded-lg border bg-slate-50 p-3">
               <div className="text-xs text-slate-500 mb-1">{i + 1}º · {p.name} · puntaje {p.score}</div>
               <div className="whitespace-pre-wrap">{p.message}</div>
+              {p.followup && <div className="whitespace-pre-wrap mt-2 border-t pt-2 text-slate-600"><span className="text-xs text-slate-400">si contesta: </span>{p.followup}</div>}
             </div>
           ))}
         </div>
@@ -1104,7 +1116,7 @@ function LineCard({ line, info, onQr }: { line: Line; info: Info; onQr: () => vo
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
             <thead className="text-left text-slate-500">
-              <tr><th className="py-1 pr-3">Negocio</th><th className="py-1 pr-3">Puntaje</th><th className="py-1 pr-3">Enviado</th><th className="py-1 pr-3">Contestó</th></tr>
+              <tr><th className="py-1 pr-3">Negocio</th><th className="py-1 pr-3">Puntaje</th><th className="py-1 pr-3">Enviado</th><th className="py-1 pr-3">Contestó</th><th className="py-1 pr-3">2º mensaje</th></tr>
             </thead>
             <tbody>
               {line.contacts.map((c) => (
@@ -1113,6 +1125,7 @@ function LineCard({ line, info, onQr }: { line: Line; info: Info; onQr: () => vo
                   <td className="py-1 pr-3">{c.score}</td>
                   <td className="py-1 pr-3">{c.status === 'failed' ? <span className="text-rose-600">falló{c.error ? `: ${c.error}` : ''}</span> : ar(c.sentAt ?? c.createdAt)}</td>
                   <td className="py-1 pr-3">{c.repliedAt ? <span className="text-emerald-700 font-medium">{ar(c.repliedAt)}</span> : '—'}</td>
+                  <td className="py-1 pr-3">{c.followupSentAt ? ar(c.followupSentAt) : '—'}</td>
                 </tr>
               ))}
             </tbody>

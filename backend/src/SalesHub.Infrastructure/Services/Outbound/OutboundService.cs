@@ -338,6 +338,14 @@ public class OutboundService
         {
             try
             {
+                await SendFollowupsAsync(line, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _log.LogError(ex, "Outbound: falló el segundo mensaje de {Line}", line.InstanceName);
+            }
+            try
+            {
                 if (await TrySendNextAsync(line, ct)) sent++;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -472,6 +480,10 @@ public class OutboundService
         return _renderer.RenderTemplate(text, lead, product);
     }
 
+    /// <summary>El segundo mensaje de la línea para este lead (mismos placeholders que la apertura).</summary>
+    public string RenderFollowup(Lead lead, Product product, EvolutionInstance line, string senderName) =>
+        _renderer.RenderTemplate(FillTemplate(line.OutboundFollowupTemplate ?? "", lead, product, senderName), lead, product);
+
     /// <summary>
     /// Nombre del negocio usable en "hablo con X?": el de Maps suele venir con todo el SEO adentro
     /// ("Nails Studio Palermo | Uñas esculpidas - Kapping"). Se corta en el primer separador y, si queda
@@ -518,18 +530,43 @@ public class OutboundService
     public async Task OnReplyAsync(Lead lead, DateTimeOffset at, string? text, CancellationToken ct)
     {
         var contact = await _db.OutboundContacts
-            .FirstOrDefaultAsync(c => c.LeadId == lead.Id && c.RepliedAt == null && c.Status != OutboundContact.Reserved, ct);
-        if (contact is not null)
+            .FirstOrDefaultAsync(c => c.LeadId == lead.Id && c.Status != OutboundContact.Reserved, ct);
+        if (contact is not null && !lead.Tags.Contains(PersonHandoffService.Tag))
         {
-            if (IsAutoGreeting(text, at, contact.SentAt))
+            var followup = await _db.EvolutionInstances.AsNoTracking()
+                .Where(i => i.InstanceName == contact.InstanceName)
+                .Select(i => i.OutboundFollowupTemplate).FirstOrDefaultAsync(ct);
+            var hasFollowup = !string.IsNullOrWhiteSpace(followup);
+            if (contact.RepliedAt is null)
             {
-                _log.LogInformation("Outbound: saludo automático de {Lead} ({Sec:0}s), se espera a que conteste una persona",
-                    lead.Id, (at - (contact.SentAt ?? at)).TotalSeconds);
+                if (IsAutoGreeting(text, at, contact.SentAt))
+                {
+                    _log.LogInformation("Outbound: saludo automático de {Lead} ({Sec:0}s), se espera a que conteste una persona",
+                        lead.Id, (at - (contact.SentAt ?? at)).TotalSeconds);
+                    return;
+                }
+                contact.RepliedAt = at;
+                // Apertura en dos tiempos: el segundo mensaje lo manda el tick (SendFollowupsAsync) cuando termina
+                // de escribir, y el pase sale cuando contesta ese. Si dice que no o que ya tiene sistema, pase ya.
+                if (hasFollowup && !IsNegativeReply(text)) return;
+                await _handoff.HandoffAsync(lead, await HandoffSellerAsync(lead.ProductKey, ct), "contestó al outbound", text,
+                    $"Le escribimos desde la línea outbound: {contact.Message}", ct, mute: true);
                 return;
             }
-            contact.RepliedAt = at;
-            await _handoff.HandoffAsync(lead, await HandoffSellerAsync(lead.ProductKey, ct), "contestó al outbound", text,
-                $"Le escribimos desde la línea outbound: {contact.Message}", ct, mute: true);
+            if (contact.FollowupSentAt is { } f)
+            {
+                if (at <= f || IsAutoGreeting(text, at, f)) return;
+                var second = await _db.ConversationMessages.AsNoTracking()
+                    .Where(m => m.LeadId == lead.Id && m.Direction == MessageDirection.Outbound && m.Timestamp >= f)
+                    .OrderBy(m => m.Timestamp).Select(m => m.Text).FirstOrDefaultAsync(ct);
+                await _handoff.HandoffAsync(lead, await HandoffSellerAsync(lead.ProductKey, ct), "contestó al outbound", text,
+                    $"Le escribimos desde la línea outbound: {contact.Message}\nContestó y le salió solo el segundo: {second}", ct, mute: true);
+                return;
+            }
+            // Sigue escribiendo antes del segundo mensaje: un "no" corta y pasa ya (el segundo no sale).
+            if (!hasFollowup || IsNegativeReply(text))
+                await _handoff.HandoffAsync(lead, await HandoffSellerAsync(lead.ProductKey, ct), "contestó al outbound", text,
+                    $"Le escribimos desde la línea outbound: {contact.Message}", ct, mute: true);
             return;
         }
         // Contestó el DM en frío por Instagram de un lead del outbound: mismo pase (una sola vez).
@@ -538,6 +575,117 @@ public class OutboundService
             await _handoff.HandoffAsync(lead, await HandoffSellerAsync(lead.ProductKey, ct), "contestó el DM de Instagram del outbound", text,
                 "Le escribimos por Instagram (DM en frío) desde la cuenta de la app.", ct, mute: true);
     }
+
+    /// <summary>
+    /// Segundo mensaje de la apertura (Eric 02/12/2026): a los que contestaron la primera, cuando dejan de escribir
+    /// (Outbound:FollowupDelaySeconds desde su último mensaje, 60 por defecto). No sale si dijeron que no o que ya
+    /// tienen sistema, ni si una persona ya les escribió a mano: en esos casos el pase sale ahora.
+    /// </summary>
+    private async Task SendFollowupsAsync(EvolutionInstance line, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(line.OutboundFollowupTemplate)) return;
+        if (line.ListenOnly || line.Status != InstanceStatus.Connected || string.IsNullOrWhiteSpace(line.ProductKey)) return;
+
+        var now = DateTimeOffset.UtcNow;
+        var delay = TimeSpan.FromSeconds(Math.Max(15, _config.GetValue("Outbound:FollowupDelaySeconds", 60)));
+        // Solo respuestas recientes: un contacto viejo que contestó antes de que la línea tuviera segundo mensaje ya
+        // tuvo su pase (y lleva el tag), pero por las dudas no se le escribe a nadie que contestó hace días.
+        var since = now.AddHours(-24);
+        var pending = await _db.OutboundContacts
+            .Include(c => c.Lead)
+            .Where(c => c.InstanceName == line.InstanceName && c.Status == OutboundContact.Sent
+                && c.RepliedAt != null && c.RepliedAt >= since && c.FollowupSentAt == null
+                && !c.Lead!.Tags.Contains(PersonHandoffService.Tag))
+            .ToListAsync(ct);
+        if (pending.Count == 0) return;
+
+        var product = await _db.Products.AsNoTracking().FirstOrDefaultAsync(p => p.ProductKey == line.ProductKey, ct);
+        if (product is null) return;
+        var sender = await SenderNameAsync(line, ct) ?? "";
+        var handoffId = await HandoffSellerAsync(line.ProductKey, ct);
+
+        foreach (var contact in pending)
+        {
+            var lead = contact.Lead!;
+            var chat = await _db.ConversationMessages.AsNoTracking()
+                .Where(m => m.LeadId == lead.Id && m.Timestamp >= contact.SentAt)
+                .OrderBy(m => m.Timestamp)
+                .Select(m => new { m.Direction, m.Timestamp, m.Text })
+                .ToListAsync(ct);
+            var replies = chat.Where(m => m.Direction == MessageDirection.Inbound && !AiSuggestionService.IsAutoResponder(m.Text)).ToList();
+            if (replies.Count == 0 || now - replies[^1].Timestamp < delay) continue; // todavía escribiendo
+
+            var manual = chat.Any(m => m.Direction == MessageDirection.Outbound && m.Timestamp > contact.RepliedAt);
+            var negative = replies.Any(r => IsNegativeReply(r.Text));
+            if (manual || negative)
+            {
+                await _handoff.HandoffAsync(lead, handoffId, "contestó al outbound", replies[^1].Text,
+                    $"Le escribimos desde la línea outbound: {contact.Message}" +
+                    (manual ? "\nYa le escribieron a mano: no salió el segundo mensaje." : "\nDijo que no o que ya tiene sistema: no salió el segundo mensaje."),
+                    ct, mute: true);
+                await _db.SaveChangesAsync(ct);
+                continue;
+            }
+
+            var text = CopyStyle.Clean(RenderFollowup(lead, product, line, sender));
+            var sentAt = DateTimeOffset.UtcNow;
+            // Se marca y se registra ANTES de mandar: nunca sale dos veces, y el eco fromMe del webhook (~1 s) no se
+            // toma como mensaje manual.
+            contact.FollowupSentAt = sentAt;
+            var msg = new ConversationMessage
+            {
+                Id = Guid.NewGuid(),
+                LeadId = lead.Id,
+                SellerId = lead.SellerId,
+                Direction = MessageDirection.Outbound,
+                Status = MessageDeliveryStatus.Sent,
+                Text = text,
+                EvolutionInstance = line.InstanceName,
+                Timestamp = sentAt,
+                IsRead = true,
+            };
+            _db.ConversationMessages.Add(msg);
+            lead.LastNudgeAt = sentAt;
+            lead.UpdatedAt = sentAt;
+            await _db.SaveChangesAsync(ct);
+
+            try
+            {
+                var typing = Math.Clamp(text.Length / 12, 6, 20);
+                await _evo.SetPresenceTypingAsync(line.InstanceName, $"{lead.WhatsappPhone}@s.whatsapp.net", typing, ct);
+                var ok = await _evo.SendTextAsync(line.InstanceName, lead.WhatsappPhone!, text, ct);
+                if (!ok) throw new InvalidOperationException("Evolution rechazó el envío");
+                _log.LogInformation("Outbound {Line}: segundo mensaje a {Lead}", line.InstanceName, lead.Name);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // No se reintenta (pudo haber salido): sigue una persona.
+                _log.LogWarning(ex, "Outbound {Line}: falló el segundo mensaje a {Lead}", line.InstanceName, lead.Name);
+                msg.Status = MessageDeliveryStatus.Failed;
+                await _handoff.HandoffAsync(lead, handoffId, "contestó al outbound", replies[^1].Text,
+                    $"Le escribimos desde la línea outbound: {contact.Message}\nNo pude mandarle el segundo mensaje: seguí vos.", ct, mute: true);
+            }
+            await _db.SaveChangesAsync(ct);
+        }
+    }
+
+    /// <summary>
+    /// Respuesta a la apertura que corta la charla o hace sobrar el segundo mensaje ("tenes sistema de reservas?"):
+    /// número equivocado, no le interesa, o ya tiene sistema. Sin IA: palabras.
+    /// </summary>
+    internal static bool IsNegativeReply(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        var t = CopyStyle.Clean(text).ToLowerInvariant().Trim();
+        if (NegativeOnlyRx.IsMatch(t)) return true;
+        return NegativeRx.IsMatch(t);
+    }
+
+    private static readonly Regex NegativeOnlyRx = new(@"^\s*(no|nop|nope|no gracias|no, gracias)[\s.!,]*$", RegexOptions.Compiled);
+    private static readonly Regex NegativeRx = new(
+        @"equivocad|no es aca|no es este|no soy yo|no somos|no me interesa|no nos interesa|no estoy interesad|no estamos interesad|" +
+        @"no gracias|no, gracias|ya tenemos|ya tengo|ya usamos|ya uso|ya trabajamos|estamos con|tenemos sistema|tenemos un sistema|" +
+        @"usamos atc|con atc|playtomic|no molest|no escrib|dar de baja|\bspam\b|bloque", RegexOptions.Compiled);
 
     /// <summary>Hasta acá después de nuestro mensaje, lo que llega es el saludo automático del negocio.</summary>
     internal static readonly TimeSpan AutoGreetingWindow = TimeSpan.FromSeconds(30);

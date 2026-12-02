@@ -34,4 +34,10 @@ public class OutboundContact
 
     /// <summary>Primera respuesta del lead (dispara el pase a la persona).</summary>
     public DateTimeOffset? RepliedAt { get; set; }
+
+    /// <summary>
+    /// Cuándo salió el segundo mensaje de la línea (<see cref="EvolutionInstance.OutboundFollowupTemplate"/>). Se
+    /// marca ANTES de mandarlo: nunca sale dos veces. Con segundo mensaje, el pase sale cuando contestan este.
+    /// </summary>
+    public DateTimeOffset? FollowupSentAt { get; set; }
 }
