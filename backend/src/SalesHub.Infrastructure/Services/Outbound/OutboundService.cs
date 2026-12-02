@@ -156,7 +156,7 @@ public class OutboundService
 
     /// <summary>
     /// Completa los placeholders del outbound ({negocio}, {vendedor}, {app}, {rubros}, {clientes}, {cobro}, {toman},
-    /// {observacion}, {que}). {que} = qué le armaría EFCloud a ese rubro ARCA.
+    /// {observacion}, {visto}, {que}). {que} = qué le armaría EFCloud a ese rubro ARCA.
     /// </summary>
     public static string FillTemplate(string template, Lead lead, Product product, string senderName)
     {
@@ -167,6 +167,9 @@ public class OutboundService
         return template
             .Replace("{que}", Arca.ArcaEfcloudIdeas.WhatWeBuild(lead.ArcaActivityCode) ?? DefaultWhatWeBuild)
             .Replace("{observacion}", IgObservation(lead))
+            // Dónde lo vimos, siempre cierto: su Instagram si lo tiene, si no su web (de ahí salió el WhatsApp).
+            .Replace("{visto}", InstagramHandleOf(lead.InstagramHandle, lead.Website) is not null ? "vi su instagram"
+                : !string.IsNullOrWhiteSpace(lead.Website) ? "vi su pagina" : "vi su perfil")
             .Replace("{negocio}", negocio ?? "")
             .Replace("{vendedor}", senderName.Trim().ToLowerInvariant())
             .Replace("{app}", product.DisplayName)
@@ -685,7 +688,8 @@ public class OutboundService
     private static readonly Regex NegativeRx = new(
         @"equivocad|no es aca|no es este|no soy yo|no somos|no me interesa|no nos interesa|no estoy interesad|no estamos interesad|" +
         @"no gracias|no, gracias|ya tenemos|ya tengo|ya usamos|ya uso|ya trabajamos|estamos con|tenemos sistema|tenemos un sistema|" +
-        @"usamos atc|con atc|playtomic|no molest|no escrib|dar de baja|\bspam\b|bloque", RegexOptions.Compiled);
+        @"usamos atc|con atc|playtomic|crossfy|accesogym|glofox|virtuagym|trainingym|wodify|wodbuster|aimharder|boxmagic|" +
+        @"fitco|mindbody|agendapro|no molest|no escrib|dar de baja|\bspam\b|bloque", RegexOptions.Compiled);
 
     /// <summary>Hasta acá después de nuestro mensaje, lo que llega es el saludo automático del negocio.</summary>
     internal static readonly TimeSpan AutoGreetingWindow = TimeSpan.FromSeconds(30);

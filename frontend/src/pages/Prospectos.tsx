@@ -1079,7 +1079,7 @@ function LineCard({ line, info, onQr }: { line: Line; info: Info; onQr: () => vo
         <textarea className="input w-full font-mono text-xs" rows={4} value={form.template} onChange={(e) => setForm({ ...form, template: e.target.value })} />
         <div className="text-[11px] text-slate-400">
           {'{negocio}'} nombre del negocio (si es muy largo se saca "hablo con ...?") · {'{vendedor}'} · {'{app}'} · {'{rubros}'} "salones de uñas" ·
-          {' {clientes}'} "tus clientas/pacientes" · {'{cobro}'} · {'{toman}'} · {'{que}'} (EFCloud) qué le armamos a su rubro ARCA,
+          {' {clientes}'} "tus clientas/pacientes" · {'{cobro}'} · {'{toman}'} · {'{visto}'} "vi su instagram" o "vi su pagina" · {'{que}'} (EFCloud) qué le armamos a su rubro ARCA,
           ej. "pedidos de clientes, listas de precios, stock, reparto y cuenta corriente". Sale sin tildes ni ¿.
         </div>
       </label>
