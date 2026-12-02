@@ -46,7 +46,7 @@ import MapaAnuncios from './MapaAnuncios';
 import PublicosCompetencia from './PublicosCompetencia';
 import RendimientoAnuncios from './RendimientoAnuncios';
 import Promos from './Promos';
-import { BuscarProspectos, LineaOutbound, RankingProspectos } from './Prospectos';
+import { BuscarProspectos, ColaOutbound, LineaOutbound, RankingProspectos } from './Prospectos';
 
 /** CRM de cold calling: pipeline, lista, mapa, captación y remarketing. */
 export function CrmHub() {
@@ -90,6 +90,7 @@ export function LeadsHub() {
         { key: 'ranking', label: 'Ranking', element: <RankingProspectos /> },
         { key: 'buscar', label: 'Buscar', element: <BuscarProspectos /> },
         { key: 'outbound', label: 'Línea outbound', element: <LineaOutbound /> },
+        { key: 'cola', label: 'Cola outbound', element: <ColaOutbound /> },
       ]}
     />
   );

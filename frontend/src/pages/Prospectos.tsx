@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { api } from '../lib/api';
@@ -1097,6 +1097,7 @@ function LineCard({ line, info, onQr }: { line: Line; info: Info; onQr: () => vo
       <div className="flex flex-wrap gap-2">
         <button className="btn-primary" disabled={!dirty || save.isPending} onClick={() => save.mutate(form)}>Guardar</button>
         <button className="btn-secondary" onClick={loadPreview}>Ver a quién le escribe y qué</button>
+        <Link to={`/leads?view=cola&line=${line.id}`} className="btn-secondary">Ver la cola entera y sacar ({line.eligible})</Link>
       </div>
 
       {preview && (
@@ -1133,5 +1134,227 @@ function LineCard({ line, info, onQr }: { line: Line; info: Info; onQr: () => vo
         </div>
       )}
     </section>
+  );
+}
+
+// ─── Cola outbound ────────────────────────────────────────────────────────────────────
+
+type QueueRow = {
+  leadId: string; name: string; city: string | null; address: string | null; rubro: string | null; score: number | null;
+  rating: number | null; reviews: number | null; website: string | null; instagram: string | null; instagramFollowers: number | null;
+  phone: string | null; phoneOrigin: string | null; bookingPlatform: string | null; mapsUrl: string; message: string; followup: string | null;
+};
+
+type Queue = {
+  line: { id: string; label: string; productKey: string; cap: number; used: number; canSend: boolean; reason: string; nextAt: string | null };
+  rows: QueueRow[];
+  excluded: { leadId: string; name: string; city: string | null; instagram: string | null; updatedAt: string }[];
+};
+
+type ExcludeVars = { id: string; name: string; excluded: boolean };
+
+/**
+ * La cola de cada línea outbound (Eric 02/12/2026: "quiero ver el outbound list en un lado y poder sacar los que no me
+ * parecen"): a quién le va a escribir, en el orden en que salen, con el mensaje de cada uno. "Sacar" le pone el tag
+ * outbound-no: no le escribe ninguna línea de esa app. Los sacados quedan abajo para volver a meterlos.
+ */
+export function ColaOutbound() {
+  const qc = useQueryClient();
+  const info = useInfo();
+  const [params, setParams] = useSearchParams();
+  const [open, setOpen] = useState<string | null>(null);
+  const [showExcluded, setShowExcluded] = useState(false);
+  const lines = (info.data?.lines ?? []).filter((l) => l.productKey);
+  const lineId = params.get('line') ?? lines[0]?.id ?? null;
+
+  const q = useQuery({
+    queryKey: ['outbound-queue', lineId],
+    queryFn: async () => (await api.get<Queue>(`/outbound/lines/${lineId}/queue`)).data,
+    enabled: !!lineId,
+    refetchInterval: 60_000,
+  });
+
+  const exclude = useMutation({
+    mutationFn: async (v: ExcludeVars) => (await api.post(`/outbound/leads/${v.id}/exclude`, { excluded: v.excluded })).data,
+    onMutate: (v) => {
+      // Sale de la lista al toque; el refetch trae la cola real.
+      if (v.excluded) qc.setQueryData<Queue>(['outbound-queue', lineId], (d) => d && { ...d, rows: d.rows.filter((r) => r.leadId !== v.id) });
+    },
+    onSuccess: (_r, v) => {
+      if (!v.excluded) { toast.success(`${v.name} vuelve a la cola`); return; }
+      toast((t) => (
+        <span>
+          Sacado: <b>{v.name}</b>
+          <button className="ml-3 underline" onClick={() => { toast.dismiss(t.id); undo(v.id, v.name); }}>deshacer</button>
+        </span>
+      ));
+    },
+    onError: () => toast.error('No se pudo cambiar'),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ['outbound-queue'] });
+      qc.invalidateQueries({ queryKey: ['outbound'] });
+      qc.invalidateQueries({ queryKey: ['outbound-ranking'] });
+    },
+  });
+
+  function undo(id: string, name: string): void {
+    exclude.mutate({ id, name, excluded: false });
+  }
+
+  function pick(id: string) {
+    const sp = new URLSearchParams(params);
+    sp.set('line', id);
+    setParams(sp);
+    setOpen(null);
+  }
+
+  if (!info.data) return <div className="text-sm text-slate-400">Cargando…</div>;
+  if (lines.length === 0) return <div className="text-sm text-slate-500">No hay ninguna línea outbound. Se arma en la pestaña Línea outbound.</div>;
+
+  const appName = (k: string | null) => info.data?.products.find((p) => p.productKey === k)?.displayName ?? k ?? '';
+  const rubroLabel = (k: string | null) => info.data?.rubros.find((r) => r.key === k)?.label ?? k ?? '';
+  const d = q.data;
+  const left = d ? Math.max(0, d.line.cap - d.line.used) : 0;
+  const goesToday = !!d && d.line.canSend && left > 0;
+  const next = goesToday ? left : d?.line.cap ?? 0;
+
+  return (
+    <div className="space-y-4 max-w-6xl">
+      <div>
+        <h1 className="text-xl md:text-2xl font-bold">Cola outbound</h1>
+        <p className="text-sm text-slate-500 mt-1">
+          A quién le va a escribir cada línea, en el orden en que salen (de a uno y con el tope por día). Tocá una fila para
+          ver el mensaje. <b>Sacar</b> lo saca del outbound de esa app: no le escribe ninguna línea. Si te equivocás, está
+          abajo en "Sacados" para volver a meterlo.
+        </p>
+      </div>
+
+      <div className="flex flex-wrap gap-2 text-sm">
+        {lines.map((l) => (
+          <button key={l.id} onClick={() => pick(l.id)}
+            className={`rounded-full border px-3 py-1 ${l.id === lineId ? 'bg-slate-800 text-white' : 'bg-white'}`}>
+            {l.label} <span className="opacity-60">{appName(l.productKey)} · {l.eligible}</span>
+          </button>
+        ))}
+      </div>
+
+      {d && (
+        <div className="text-sm text-slate-600">
+          <b>{d.rows.length}</b> en cola · hoy salieron {d.line.used} de {d.line.cap} ·{' '}
+          <span className={d.line.canSend ? 'text-emerald-700' : ''}>{d.line.reason}</span>
+          {d.line.nextAt && !d.line.canSend && <> · próximo {ar(d.line.nextAt)}</>}
+        </div>
+      )}
+
+      <div className="rounded-xl border bg-white overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="bg-slate-50 text-left text-xs text-slate-500">
+            <tr>
+              <th className="px-3 py-2">#</th>
+              <th className="px-3 py-2">Negocio</th>
+              <th className="px-3 py-2">Instagram</th>
+              <th className="px-3 py-2">WhatsApp</th>
+              <th className="px-3 py-2">Puntaje</th>
+              <th className="px-3 py-2"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {q.isLoading && <tr><td colSpan={6} className="px-3 py-6 text-center text-slate-400">Cargando…</td></tr>}
+            {d?.rows.length === 0 && (
+              <tr><td colSpan={6} className="px-3 py-6 text-center text-slate-400">
+                No hay nadie en cola: entran a medida que el lector de la Mac lee sus Instagram.
+              </td></tr>
+            )}
+            {d?.rows.map((r, i) => (
+              <Fragment key={r.leadId}>
+                <tr className="border-t cursor-pointer hover:bg-slate-50" onClick={() => setOpen(open === r.leadId ? null : r.leadId)}>
+                  <td className="px-3 py-2 text-slate-400 tabular-nums whitespace-nowrap">
+                    {i + 1}
+                    {i < next && (
+                      <span className="ml-1 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-medium text-emerald-800">
+                        {goesToday ? 'hoy' : 'próximo'}
+                      </span>
+                    )}
+                  </td>
+                  <td className="px-3 py-2">
+                    <Link to={`/leads/${r.leadId}`} className="font-medium hover:underline" onClick={(e) => e.stopPropagation()}>{r.name}</Link>
+                    <div className="text-xs text-slate-500">
+                      {[r.city, rubroLabel(r.rubro)].filter(Boolean).join(' · ')}
+                      {r.reviews != null && r.reviews > 0 && <> · ★ {r.rating?.toFixed(1)} ({r.reviews})</>}
+                      {r.bookingPlatform && <span className="text-rose-600"> · usa {r.bookingPlatform}</span>}
+                    </div>
+                  </td>
+                  <td className="px-3 py-2 text-xs whitespace-nowrap">
+                    {r.instagram
+                      ? <a href={`https://instagram.com/${r.instagram}`} target="_blank" rel="noreferrer" className="text-sky-700 hover:underline"
+                          onClick={(e) => e.stopPropagation()}>@{r.instagram}</a>
+                      : '—'}
+                    {r.instagramFollowers != null && <div className="text-slate-400">{r.instagramFollowers.toLocaleString('es-AR')} seguidores</div>}
+                  </td>
+                  <td className="px-3 py-2 text-xs whitespace-nowrap">
+                    {r.phone ? `+${r.phone}` : '—'}
+                    {r.phoneOrigin && <div className="text-slate-400">{ORIGIN[r.phoneOrigin] ?? r.phoneOrigin}</div>}
+                  </td>
+                  <td className="px-3 py-2"><ScoreBadge score={r.score} /></td>
+                  <td className="px-3 py-2 text-right">
+                    <button className="rounded-md border border-rose-200 px-2 py-1 text-xs text-rose-700 hover:bg-rose-50"
+                      disabled={exclude.isPending}
+                      onClick={(e) => { e.stopPropagation(); exclude.mutate({ id: r.leadId, name: r.name, excluded: true }); }}>
+                      Sacar
+                    </button>
+                  </td>
+                </tr>
+                {open === r.leadId && (
+                  <tr className="bg-slate-50">
+                    <td></td>
+                    <td colSpan={5} className="px-3 py-3 space-y-2">
+                      <div className="whitespace-pre-wrap rounded-lg border bg-white p-3">{r.message}</div>
+                      {r.followup && (
+                        <div className="whitespace-pre-wrap rounded-lg border bg-white p-3 text-slate-600">
+                          <span className="text-xs text-slate-400">si contesta: </span>{r.followup}
+                        </div>
+                      )}
+                      <div className="text-xs text-slate-500 space-x-3">
+                        {r.address && <span>{r.address}</span>}
+                        <a href={r.mapsUrl} target="_blank" rel="noreferrer" className="text-sky-700 hover:underline">Maps</a>
+                        {r.website && !r.website.includes('instagram.com/') && (
+                          <a href={r.website} target="_blank" rel="noreferrer" className="text-sky-700 hover:underline">web</a>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {d && d.excluded.length > 0 && (
+        <div className="rounded-xl border bg-white p-4 text-sm space-y-2">
+          <button className="font-medium text-slate-700 hover:underline" onClick={() => setShowExcluded(!showExcluded)}>
+            {showExcluded ? '▾' : '▸'} Sacados de {appName(d.line.productKey)} ({d.excluded.length})
+          </button>
+          {showExcluded && (
+            <ul className="divide-y">
+              {d.excluded.map((x) => (
+                <li key={x.leadId} className="flex items-center justify-between gap-3 py-1.5">
+                  <span>
+                    <Link to={`/leads/${x.leadId}`} className="hover:underline">{x.name}</Link>
+                    <span className="text-xs text-slate-500">
+                      {x.city && <> · {x.city}</>}{x.instagram && <> · @{x.instagram}</>} · {ar(x.updatedAt)}
+                    </span>
+                  </span>
+                  <button className="text-xs text-slate-500 hover:text-slate-900 underline" disabled={exclude.isPending}
+                    onClick={() => exclude.mutate({ id: x.leadId, name: x.name, excluded: false })}>
+                    volver a meter
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

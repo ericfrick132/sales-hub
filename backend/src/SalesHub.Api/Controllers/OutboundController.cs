@@ -172,6 +172,53 @@ public class OutboundController : ControllerBase
         }));
     }
 
+    /// <summary>
+    /// La cola entera de una línea (Eric 02/12/2026: "quiero ver el outbound list en un lado y poder sacar los que no
+    /// me parecen"): los mismos leads y en el mismo orden en que los toma el worker, con el mensaje que le saldría a
+    /// cada uno, y los que se sacaron a mano de esa app para poder volver a meterlos.
+    /// </summary>
+    [HttpGet("lines/{id:guid}/queue")]
+    public async Task<IActionResult> Queue(Guid id, CancellationToken ct)
+    {
+        if (!CurrentUser.IsAdmin(User)) return Forbid();
+        var line = await _db.EvolutionInstances.AsNoTracking().FirstOrDefaultAsync(i => i.Id == id && i.SellerId == null, ct);
+        if (line?.ProductKey is null) return NotFound(new { error = "No existe ese teléfono." });
+        var product = await _db.Products.AsNoTracking().FirstAsync(p => p.ProductKey == line.ProductKey, ct);
+        var sender = await _outbound.SenderNameAsync(line, ct) ?? "(sin nombre)";
+        var state = await _outbound.StateAsync(line, ct);
+        var leads = await _outbound.CandidatesFor(line).AsNoTracking().Take(500).ToListAsync(ct);
+        var excluded = await _db.Leads.AsNoTracking()
+            .Where(l => l.ProductKey == line.ProductKey && l.Tags.Contains(OutboundService.ExcludedTag))
+            .OrderByDescending(l => l.UpdatedAt).Take(200)
+            .Select(l => new { leadId = l.Id, l.Name, l.City, l.InstagramHandle, l.Website, l.UpdatedAt })
+            .ToListAsync(ct);
+
+        return Ok(new
+        {
+            line = new
+            {
+                line.Id, label = line.Label ?? line.InstanceName, line.ProductKey, cap = line.OutboundCap, used = state.Used,
+                state.CanSend, state.Reason, state.NextAt,
+            },
+            rows = leads.Select(l => new
+            {
+                leadId = l.Id, l.Name, l.City, l.Address, rubro = l.ProspectRubro, score = l.ProspectScore, l.Rating,
+                reviews = l.TotalReviews, l.Website,
+                instagram = OutboundService.InstagramHandleOf(l.InstagramHandle, l.Website), l.InstagramFollowers,
+                phone = l.WhatsappPhone, l.PhoneOrigin, l.BookingPlatform,
+                mapsUrl = l.PlaceId is not null ? $"https://www.google.com/maps/place/?q=place_id:{l.PlaceId}"
+                    : $"https://www.google.com/maps/search/?api=1&query={Uri.EscapeDataString($"{l.Name} {l.Address}".Trim())}",
+                message = CopyStyle.Clean(_outbound.Render(l, product, line, sender)),
+                followup = string.IsNullOrWhiteSpace(line.OutboundFollowupTemplate) ? null
+                    : CopyStyle.Clean(_outbound.RenderFollowup(l, product, line, sender)),
+            }),
+            excluded = excluded.Select(e => new
+            {
+                e.leadId, e.Name, e.City, instagram = OutboundService.InstagramHandleOf(e.InstagramHandle, e.Website), e.UpdatedAt,
+            }),
+        });
+    }
+
     public record RankingRow(Guid LeadId, string Name, string? Rubro, string? City, string? Address, double? Rating,
         int? Reviews, string? Website, string? Instagram, string? Phone, string? PhoneOrigin, string? BookingPlatform,
         int? InstagramFollowers, string? InstagramBioLink, DateTimeOffset? InstagramCheckedAt, DateTimeOffset? IgDmSentAt, int? Score, JsonElement? Detail, string Status, bool Excluded, bool Reserved, bool Eligible, string? Blocked,
