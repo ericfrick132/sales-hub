@@ -200,7 +200,11 @@ public class ConversationAgentService
         var pool = await (
             from l in _db.Leads
             where l.AiSuggestedReply == null && l.AiSuggestedReplyAt == null && l.SellerId != null
-                && replySources.Contains(l.Source)
+                && (replySources.Contains(l.Source)
+                    // Le ofrecimos horarios de demo (la app en su bienvenida): su respuesta contesta esa
+                    // oferta, así que se atiende aunque la política no conteste a su origen.
+                    || _db.Set<LeadOnboarding>().Any(o => o.LeadId == l.Id
+                        && (o.Step == OnboardingService.StepAwaitSlotAppWelcome || o.Step == OnboardingService.StepAwaitSlotEmail)))
                 && l.BotMutedAt == null && l.Seller!.BotPausedAt == null // takeover humano: el bot no toca esta conversación
                 // Pitch por anuncio en curso: el guion es dueño de la charla hasta terminar.
                 && !_db.LeadPitchStates.Any(ps => ps.LeadId == l.Id && ps.CompletedAt == null && ps.GaveUpAt == null)
@@ -410,6 +414,12 @@ public class ConversationAgentService
             // Solo arranca si el lead ya está en el flujo o es FRESCO (sin outbound previo): así
             // prender el flag NO re-introduce leads viejos con historia (backfill / atendidos por n8n).
             onbConfigs.TryGetValue(lead.ProductKey, out var onbCfg);
+            // Horarios de demo ofrecidos (la app en su bienvenida, o el bot): la respuesta la agenda el
+            // guion sea cual sea el origen del lead, y aunque el flag o la config de la app estén apagados
+            // (solo reserva lo que ya le ofrecimos).
+            var answersSlotOffer = OnboardingService.IsAwaitingDemoSlot(onb?.Step);
+            if (answersSlotOffer && onbCfg is null)
+                onbCfg = await _db.OnboardingConfigs.AsNoTracking().FirstOrDefaultAsync(x => x.ProductKey == lead.ProductKey, ct);
             // El onboarding (alta + provisión de la cuenta vía bot-register) corre para:
             //  - anuncios CTWA (WhatsAppAd), como siempre;
             //  - RE-ENGANCHADOS (ProductReengage) y LEADS DE FORMULARIOS DE META (MetaLeadAd), sólo en
@@ -427,10 +437,11 @@ public class ConversationAgentService
             // charla y el bot tiene que SEGUIRLA con la IA libre (todo el hilo), no caer al
             // off-script del onboarding que contesta "corto" como si fuera una duda del alta.
             var handoff = onb?.Step == OnboardingService.StepHumanHandoff;
-            var runOnboarding = onbEligible && !handoff
+            var runOnboarding = (onbEligible && !handoff
                 && (fedToClose
                     || onb is not null
-                    || !thread.Any(m => m.Direction == MessageDirection.Outbound));
+                    || !thread.Any(m => m.Direction == MessageDirection.Outbound)))
+                || (answersSlotOffer && onbCfg is not null);
 
             // Espera humana configurable: random estable entre Min y Max seg desde el mensaje del lead.
             // Los "+" no esperan (el humano pidió respuesta ya).

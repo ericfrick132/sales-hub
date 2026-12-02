@@ -45,6 +45,17 @@ public partial class OnboardingService
     public const int StepAwaitSlotEmail = -21;
 
     /// <summary>
+    /// La APP le ofreció los horarios en su bienvenida (alta desde la app, POST /api/hub/demo-offer) y
+    /// esperamos que elija uno: se agenda igual que <see cref="StepAwaitSlot"/>, pero a diferencia de ese
+    /// paso no lleva seguimientos automáticos si no contesta (no es una charla que arrancó él).
+    /// </summary>
+    public const int StepAwaitSlotAppWelcome = -23;
+
+    /// <summary>Pasos en los que el próximo mensaje del lead es la respuesta a horarios de demo ofrecidos.</summary>
+    public static bool IsAwaitingDemoSlot(int? step) =>
+        step is StepAwaitSlot or StepAwaitSlotEmail or StepAwaitSlotAppWelcome;
+
+    /// <summary>
     /// Terminó las preguntas: le reaccionamos a lo que contó, le dijimos qué le resuelve y le
     /// preguntamos si quiere verlo con sus datos. Recién si dice que sí van los horarios (en las
     /// charlas reales, proponer el cierre después de 1 turno del lead sigue 43%; después de 4, 82%).
@@ -646,10 +657,10 @@ public partial class OnboardingService
         }
 
         // ── Agendado de demo (Google Calendar): esperando que elija horario o que pase el mail ──────────
-        if (ob.Step is StepAwaitSlot or StepAwaitSlotEmail)
+        if (IsAwaitingDemoSlot(ob.Step))
         {
             var burstText = string.IsNullOrWhiteSpace(recentBurst) ? msg : recentBurst!;
-            if (ob.Step == StepAwaitSlot)
+            if (ob.Step is StepAwaitSlot or StepAwaitSlotAppWelcome)
             {
                 var pick = DemoScheduling.ParseChoice(msg, ob.OfferedSlots, DateTimeOffset.UtcNow);
                 if (pick is null)

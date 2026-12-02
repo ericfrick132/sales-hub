@@ -110,6 +110,77 @@ public class HubController : ControllerBase
     }
 
     /// <summary>
+    /// La app le ofreció horarios de demo al dueño por WhatsApp (bienvenida de un alta desde la app) y
+    /// lo avisa acá: el lead queda esperando que elija (<see cref="OnboardingService.StepAwaitSlotAppWelcome"/>)
+    /// y, cuando contesta, el guion agenda el horario en Google Calendar con el mail del alta, le confirma
+    /// por la misma línea y le avisa a la persona. Si no elige uno claro, pasa a la persona.
+    /// </summary>
+    [HttpPost("demo-offer")]
+    public async Task<IActionResult> DemoOffer([FromBody] HubDemoOfferRequest req, CancellationToken ct)
+    {
+        if (!ValidApiKey()) return Unauthorized();
+        var phone = CleanPhone(req.Phone);
+        var slots = (req.Slots ?? new()).Where(s => s > DateTimeOffset.UtcNow).Distinct().OrderBy(s => s).Take(2).ToList();
+        if (string.IsNullOrWhiteSpace(req.ProductKey) || phone is null || slots.Count == 0)
+            return BadRequest(new { error = "productKey, phone y slots (a futuro) requeridos" });
+
+        var suffix = phone[^8..];
+        var lead = req.ExternalId is null ? null : await _db.Leads
+            .Where(l => l.ProductKey == req.ProductKey && l.ExternalId == req.ExternalId)
+            .OrderByDescending(l => l.CreatedAt).FirstOrDefaultAsync(ct);
+        lead ??= await _db.Leads
+            .Where(l => l.ProductKey == req.ProductKey && l.WhatsappPhone != null
+                && l.WhatsappPhone
+                    .Replace(" ", "").Replace("-", "").Replace("+", "")
+                    .Replace("(", "").Replace(")", "").Replace(".", "")
+                    .EndsWith(suffix))
+            .OrderByDescending(l => l.CreatedAt).FirstOrDefaultAsync(ct);
+        if (lead is null)
+        {
+            var ingested = await _ingest.IngestAsync(new LeadIngestRequest(req.ProductKey, LeadSource.ProductOnboarding,
+                req.ExternalId, req.ContactName, req.BusinessName, phone, req.Email), ct);
+            if (ingested.LeadId is null)
+                return UnprocessableEntity(new { error = $"no se pudo crear el lead ({ingested.Outcome})" });
+            lead = await _db.Leads.FirstAsync(l => l.Id == ingested.LeadId, ct);
+        }
+
+        // El bot contesta al WhatsappPhone del lead: el alta lo trae como lo tipeó el dueño
+        // ("3471352362") y Evolution no lo encuentra sin el 54. Si es el mismo número, queda el
+        // que la app usó para mandarle la bienvenida (ya completo).
+        var current = new string((lead.WhatsappPhone ?? string.Empty).Where(char.IsDigit).ToArray());
+        if (current.Length < 8 || (current.EndsWith(suffix) && phone.Length > current.Length))
+            lead.WhatsappPhone = phone;
+
+        // Sin vendedor el agente no lo atiende: el dueño de la línea por la que salió la bienvenida.
+        if (lead.SellerId is null && !string.IsNullOrWhiteSpace(req.Instance))
+        {
+            var sellerId = await _db.EvolutionInstances.Where(i => i.InstanceName == req.Instance)
+                .Select(i => i.SellerId).FirstOrDefaultAsync(ct);
+            if (sellerId is not null) { lead.SellerId = sellerId; lead.AssignedAt ??= DateTimeOffset.UtcNow; }
+        }
+
+        var ob = await _db.LeadOnboardings.FirstOrDefaultAsync(o => o.LeadId == lead.Id, ct);
+        if (ob is null)
+        {
+            ob = new LeadOnboarding { LeadId = lead.Id, ContactName = req.ContactName ?? lead.Name };
+            _db.LeadOnboardings.Add(ob);
+        }
+        ob.Step = OnboardingService.StepAwaitSlotAppWelcome;
+        ob.OfferedSlots = slots;
+        ob.ChosenSlot = null;
+        if (!string.IsNullOrWhiteSpace(req.Email)) ob.Email ??= req.Email.Trim();
+        if (!string.IsNullOrWhiteSpace(req.BusinessName)) ob.GymName ??= Trunc(req.BusinessName.Trim(), 200);
+        if (!string.IsNullOrWhiteSpace(req.ContactName)) ob.ContactName ??= req.ContactName.Trim();
+        ob.UpdatedAt = DateTimeOffset.UtcNow;
+        lead.UpdatedAt = DateTimeOffset.UtcNow;
+        await _db.SaveChangesAsync(ct);
+
+        _log.LogInformation("Hub demo-offer {Pk}: lead {Lead} espera horario ({Slots})",
+            req.ProductKey, lead.Id, string.Join(", ", slots.Select(s => s.ToString("o"))));
+        return Ok(new { leadId = lead.Id, slots });
+    }
+
+    /// <summary>
     /// Contrato común: la app baja TODAS sus secuencias de follow-up ACTIVAS (config central,
     /// agnóstica). Devuelve una lista de { trigger, steps[] } — la app elige cuáles ejecutar
     /// según sus propios disparadores. Solo lectura.
@@ -560,6 +631,17 @@ public record HubSendRequest(
     string? ExternalId,
     string? Phone,
     string Text);
+
+/// <summary>Horarios de demo que la app le ofreció al dueño (ver <c>POST /api/hub/demo-offer</c>).</summary>
+public record HubDemoOfferRequest(
+    string ProductKey,
+    string? ExternalId,
+    string? Phone,
+    string? Email,
+    string? ContactName,
+    string? BusinessName,
+    List<DateTimeOffset>? Slots,
+    string? Instance);
 
 public record HubFollowupEventRequest(
     string ProductKey,
