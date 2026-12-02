@@ -295,6 +295,8 @@ public static class ProspectScorer
     ///   Ya usa sistema −15  su web muestra un sistema de gestión (Tango, Odoo, Contabilium...).
     ///   Cadena −10          el mismo nombre en 3+ leads.
     /// La zona no suma: se vende por llamada y la ciudad la elige el piloto al buscar.
+    /// Rubro con nivel menor a <see cref="EfcloudMinFitToWrite"/> = puntaje 0, sin importar lo demás: el outbound
+    /// (WhatsApp y DMs) nunca le escribe (Eric 02/12/2026: "hay rubros de mierda que no necesitan aplicaciones").
     /// </summary>
     private static Result ScoreEfcloud(Lead lead, Context ctx)
     {
@@ -369,10 +371,16 @@ public static class ProspectScorer
             parts.Add(new Part("competencia", "Ya usa un sistema", -15, 0, $"su web muestra {lead.BookingPlatform}"));
         if (ctx.SameNameCount >= 3)
             parts.Add(new Part("cadena", "Cadena", -10, 0, $"misma marca o cuenta de Instagram en {ctx.SameNameCount} leads"));
+        if (code is not null && fit < EfcloudMinFitToWrite)
+            parts.Add(new Part("descartado", "Rubro que no paga un sistema", -100, 0,
+                ArcaEfcloudIdeas.For(code).Why ?? FitLabel(fit)));
 
         var score = Math.Clamp(parts.Sum(p => p.Points), 0, 100);
         return new Result(score, code, lead.City, parts);
     }
+
+    /// <summary>Nivel mínimo del rubro ARCA para que el outbound de EFCloud le escriba a un lead.</summary>
+    public const int EfcloudMinFitToWrite = 2;
 
     private static string FitLabel(int fit) => fit switch
     {
