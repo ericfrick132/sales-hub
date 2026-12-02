@@ -174,7 +174,8 @@ public static class ArcaEfcloudIdeas
         ("682091", 0, "inmobiliarias: chicas, usan sistemas inmobiliarios baratos"),
 
         // ── Servicios profesionales y empresariales ─────────────────────────────────────
-        ("69", 0, "estudios jurídicos y contables: profesionales chicos con sistemas de nicho"),
+        // Eric 02/12/2026: "estudios jurídicos y contables sí pueden ir".
+        ("69", 2, "estudios: clientes, vencimientos, expedientes y honorarios"),
         ("70", 1, "consultoras"),
         ("71", 1, "arquitectura e ingeniería (las cubre ArchiCloud)"),
         ("712", 2, "laboratorios de ensayos: muestras, resultados e informes por cliente"),
