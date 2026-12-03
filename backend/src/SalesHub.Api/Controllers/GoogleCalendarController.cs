@@ -94,9 +94,22 @@ public class GoogleCalendarController : ControllerBase
                       && s.PendingStateAt > DateTimeOffset.UtcNow.AddMinutes(-15);
         if (!stateOk || string.IsNullOrWhiteSpace(code)) return Page("El link vencio o no es valido. Volve a tocar Conectar Google Calendar.", false);
         var (ok, err) = await _calendar.ExchangeCodeAsync(s, code, ct);
-        return ok
-            ? Page($"Google Calendar conectado{(s.Email is null ? "" : $" ({s.Email})")}. Ya podes cerrar esta pestaña.", true)
-            : Page($"No se pudo conectar: {err}", false);
+        if (!ok) return Page($"No se pudo conectar: {err}", false);
+        // Con el permiso nuevo, abre el Meet de las demos ya agendadas (las nuevas se abren al crearlas).
+        var (opened, total, openErr) = await _calendar.OpenUpcomingMeetsAsync(ct);
+        var meets = total == 0 ? "" : opened == total
+            ? $" Meets de las demos proximas abiertos: {opened}."
+            : $" Meets abiertos: {opened} de {total} ({openErr}).";
+        return Page($"Google Calendar conectado{(s.Email is null ? "" : $" ({s.Email})")}.{meets} Ya podes cerrar esta pestaña.", true);
+    }
+
+    /// <summary>Abre (acceso "abierto", sin admitir a nadie) el Meet de las demos que todavía no pasaron.</summary>
+    [HttpPost("open-meets")]
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> OpenMeets(CancellationToken ct)
+    {
+        var (opened, total, err) = await _calendar.OpenUpcomingMeetsAsync(ct);
+        return Ok(new { opened, total, error = err });
     }
 
     private ContentResult Page(string text, bool ok) => Content(

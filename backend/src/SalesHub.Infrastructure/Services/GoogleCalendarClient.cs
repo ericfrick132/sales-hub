@@ -17,7 +17,10 @@ namespace SalesHub.Infrastructure.Services;
 /// </summary>
 public class GoogleCalendarClient
 {
-    public const string Scope = "openid email https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.freebusy";
+    /// <remarks>meetings.space.settings (3/12/2026): para abrir el Meet de la demo (acceso "abierto"), así
+    /// Mateo entra directo sin que Eric lo tenga que admitir. Una cuenta conectada antes de esa fecha no lo
+    /// tiene: hay que tocar "Reconectar" en Onboarding de apps.</remarks>
+    public const string Scope = "openid email https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.freebusy https://www.googleapis.com/auth/meetings.space.settings";
 
     /// <summary>Invitados fijos de toda demo, además del lead (pedido de Eric 30/11: Mateo y Eric en todas las Meet).</summary>
     public static readonly string[] AlwaysInvite = { "mateozanone213@gmail.com", "eric.frick@efcloud.tech" };
@@ -236,13 +239,86 @@ public class GoogleCalendarClient
                 return new(false, null, $"{(int)resp.StatusCode}: {raw[..Math.Min(raw.Length, 300)]}");
             }
             using var doc = JsonDocument.Parse(raw);
-            return new(true, doc.RootElement.TryGetProperty("id", out var id) ? id.GetString() : null, null, MeetUrlOf(doc.RootElement));
+            var meetUrl = MeetUrlOf(doc.RootElement);
+            if (meetUrl is not null)
+            {
+                var (opened, openErr) = await OpenMeetAsync(s, meetUrl, ct);
+                if (!opened) _log.LogWarning("Google Calendar: la demo {Start} quedo con Meet cerrado ({Url}): {Error}", start, meetUrl, openErr);
+            }
+            return new(true, doc.RootElement.TryGetProperty("id", out var id) ? id.GetString() : null, null, meetUrl);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _log.LogWarning(ex, "Google Calendar: falló la reserva");
             return new(false, null, ex.Message);
         }
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex MeetCodeRx =
+        new(@"meet\.google\.com/([a-z]{3,4}-[a-z]{3,4}-[a-z]{3,4})", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>
+    /// Deja el Meet en acceso "abierto": cualquiera con el link entra sin golpear la puerta. Pedido de Eric
+    /// (3/12/2026): Mateo está invitado pero entra con otra cuenta de Google y Eric lo tenía que admitir a mano.
+    /// Meet REST API: GET spaces/{código} da el nombre real del espacio (el PATCH no acepta el código) y
+    /// PATCH config.accessType=OPEN. Necesita el scope meetings.space.settings y la API de Meet prendida en
+    /// el proyecto de Google Cloud.
+    /// </summary>
+    public async Task<(bool Ok, string? Error)> OpenMeetAsync(GoogleCalendarSettings s, string meetUrl, CancellationToken ct)
+    {
+        var m = MeetCodeRx.Match(meetUrl);
+        if (!m.Success) return (false, "no es un link de Meet");
+        try
+        {
+            var get = await AuthedAsync(s, HttpMethod.Get, $"https://meet.googleapis.com/v2/spaces/{m.Groups[1].Value.ToLowerInvariant()}", ct);
+            if (get is null) return (false, "Google Calendar sin conectar o token vencido");
+            var resp = await _http.SendAsync(get, ct);
+            var raw = await resp.Content.ReadAsStringAsync(ct);
+            if (!resp.IsSuccessStatusCode) return (false, $"GET {(int)resp.StatusCode}: {raw[..Math.Min(raw.Length, 300)]}");
+            string? name;
+            using (var doc = JsonDocument.Parse(raw))
+            {
+                if (doc.RootElement.TryGetProperty("config", out var cfg) && cfg.TryGetProperty("accessType", out var at)
+                    && at.GetString() == "OPEN") return (true, null);
+                name = doc.RootElement.TryGetProperty("name", out var n) ? n.GetString() : null;
+            }
+            if (string.IsNullOrWhiteSpace(name) || !name.StartsWith("spaces/")) return (false, "Meet no devolvio el nombre del espacio");
+
+            var patch = await AuthedAsync(s, HttpMethod.Patch, $"https://meet.googleapis.com/v2/{name}?updateMask=config.accessType", ct);
+            if (patch is null) return (false, "Google Calendar sin conectar o token vencido");
+            patch.Content = JsonContent.Create(new { config = new { accessType = "OPEN" } });
+            resp = await _http.SendAsync(patch, ct);
+            raw = await resp.Content.ReadAsStringAsync(ct);
+            return resp.IsSuccessStatusCode ? (true, null) : (false, $"PATCH {(int)resp.StatusCode}: {raw[..Math.Min(raw.Length, 300)]}");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return (false, ex.Message);
+        }
+    }
+
+    /// <summary>Abre el Meet de las demos que todavía no pasaron (las agendadas antes del cambio o con la cuenta sin el permiso).</summary>
+    public async Task<(int Opened, int Total, string? FirstError)> OpenUpcomingMeetsAsync(CancellationToken ct)
+    {
+        var s = await GetSettingsAsync(ct);
+        var urls = await _db.Leads.AsNoTracking()
+            .Where(l => l.DemoMeetUrl != null && l.DemoScheduledAt != null && l.DemoScheduledAt > DateTimeOffset.UtcNow.AddHours(-1))
+            .Select(l => l.DemoMeetUrl!)
+            .Distinct()
+            .ToListAsync(ct);
+        int opened = 0;
+        string? firstError = null;
+        foreach (var u in urls)
+        {
+            var (ok, err) = await OpenMeetAsync(s, u, ct);
+            if (ok) opened++;
+            else
+            {
+                firstError ??= err;
+                _log.LogWarning("Google Calendar: no pude abrir el Meet {Url}: {Error}", u, err);
+            }
+        }
+        return (opened, urls.Count, firstError);
     }
 
     /// <summary>El link del Meet del evento creado: hangoutLink, o la entrada "video" de conferenceData.</summary>
