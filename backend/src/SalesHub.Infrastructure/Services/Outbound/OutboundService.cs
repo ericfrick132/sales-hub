@@ -156,7 +156,7 @@ public class OutboundService
 
     /// <summary>
     /// Completa los placeholders del outbound ({negocio}, {vendedor}, {app}, {rubros}, {clientes}, {cobro}, {toman},
-    /// {observacion}, {visto}, {que}). {que} = qué le armaría EFCloud a ese rubro ARCA.
+    /// {observacion}, {visto}, {que}, {link}). {que} = qué le armaría EFCloud a ese rubro ARCA.
     /// </summary>
     public static string FillTemplate(string template, Lead lead, Product product, string senderName)
     {
@@ -170,6 +170,7 @@ public class OutboundService
             // Dónde lo vimos, siempre cierto: su Instagram si lo tiene, si no su web (de ahí salió el WhatsApp).
             .Replace("{visto}", InstagramHandleOf(lead.InstagramHandle, lead.Website) is not null ? "vi su instagram"
                 : !string.IsNullOrWhiteSpace(lead.Website) ? "vi su pagina" : "vi su perfil")
+            .Replace("{link}", LandingFor(lead.ProspectRubro, product))
             .Replace("{negocio}", negocio ?? "")
             .Replace("{vendedor}", senderName.Trim().ToLowerInvariant())
             .Replace("{app}", product.DisplayName)
@@ -178,6 +179,20 @@ public class OutboundService
             .Replace("{cobro}", rubro?.Cobro ?? copy.Cobro)
             .Replace("{toman}", rubro?.Toman ?? copy.Toman);
     }
+
+    /// <summary>Rubros que tienen página propia en la web de la app: a un estudio de pilates le llega la de pilates.</summary>
+    private static readonly Dictionary<string, string> RubroLandings = new()
+    {
+        ["gymhero:crossfit"] = "https://gymhero.fitness/crossfit",
+        ["gymhero:funcional"] = "https://gymhero.fitness/funcional",
+        ["gymhero:pilates"] = "https://gymhero.fitness/pilates",
+        ["gymhero:yoga"] = "https://gymhero.fitness/yoga",
+    };
+
+    /// <summary>{link}: la página del rubro del lead si la app tiene una, si no la web de la app.</summary>
+    public static string LandingFor(string? rubroKey, Product product) =>
+        rubroKey is not null && RubroLandings.TryGetValue($"{product.ProductKey}:{rubroKey}", out var url)
+            ? url : product.CheckoutUrl ?? "";
 
     /// <summary>Nombre de pila de la persona de la app (la del pase), para "soy mateo de...".</summary>
     public static async Task<string?> HandoffFirstNameAsync(ApplicationDbContext db, string productKey, CancellationToken ct)
