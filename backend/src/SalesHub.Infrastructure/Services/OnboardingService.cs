@@ -662,7 +662,20 @@ public partial class OnboardingService
             var burstText = string.IsNullOrWhiteSpace(recentBurst) ? msg : recentBurst!;
             if (ob.Step is StepAwaitSlot or StepAwaitSlotAppWelcome)
             {
-                var pick = DemoScheduling.ParseChoice(msg, ob.OfferedSlots, DateTimeOffset.UtcNow);
+                var slotNow = DateTimeOffset.UtcNow;
+                var slotReply = DemoScheduling.ParseReply(msg, ob.OfferedSlots, slotNow);
+                var pick = slotReply.Pick;
+                if (pick is null && slotReply.Alternative is { } alt)
+                {
+                    // "hoy no podre": ese horario no se agenda. Queda el otro y se le pregunta antes de agendarlo.
+                    var other = ob.OfferedSlots[alt];
+                    ob.OfferedSlots = new List<DateTimeOffset> { other };
+                    ob.UpdatedAt = slotNow;
+                    await _db.SaveChangesAsync(ct);
+                    return new OnboardingResult(
+                        Spin("{no hay problema|todo bien}. ", lead.Id, 96) + DemoScheduling.Say(other, slotNow) + " te queda bien?",
+                        OffScript: false, Provisioned: false);
+                }
                 if (pick is null)
                 {
                     // Otro horario, una pregunta o no se entiende: lo coordina la persona.

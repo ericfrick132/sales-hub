@@ -149,17 +149,70 @@ public static class DemoScheduling
     private static readonly Regex First = new(@"\b(1|uno|la primera|el primero|primero|primera|la 1|el 1|opcion 1)\b", RegexOptions.Compiled);
     private static readonly Regex Second = new(@"\b(2|dos|la segunda|el segundo|segundo|segunda|la 2|el 2|opcion 2|la otra|el otro)\b", RegexOptions.Compiled);
     private static readonly Regex Hour = new(@"\b(\d{1,2})(?:[:.](\d{2}))?\s*(?:hs|h|am|pm)?\b", RegexOptions.Compiled);
-    private static readonly Regex CantOrOther = new(@"no (puedo|me queda|me sirve|llego)|otro (dia|horario)|mas tarde|mas temprano|no,|^no\b|\?", RegexOptions.Compiled);
+    // Un "no" que no sea "no hay problema": con eso en la respuesta no se agenda nada.
+    private const string No = @"\bno\b(?! (?:hay|tengo|es|hace) (?:ningun )?(?:problema|drama|inconveniente|falta))";
+    private static readonly Regex CantOrOther = new(
+        No + @"|\bnop\b|tampoco|ningun|imposible|complic|dificil|ocupad|trabaj|labur|viaj|otro (dia|horario|momento)|otra (hora|fecha)|mas tarde|mas temprano|mas adelante|despues|\?",
+        RegexOptions.Compiled);
+    // El lead propone otro momento (un día que no ofrecimos, una hora): lo coordina la persona.
+    private static readonly Regex OtherWhen = new(@"\d|\b(lunes|martes|miercoles|jueves|viernes|sabado|domingo|pasado|semana|finde)\b", RegexOptions.Compiled);
+
+    private const string DayWords = "hoy|manana|lunes|martes|miercoles|jueves|viernes|sabado|domingo";
+    private const string Negation = "(?:" + No + @"|\btampoco\b|\bimposible\b|\bcomplic\w*|\bdificil\b|\bocupad\w*|\btrabaj\w*|\blabur\w*|\bviaj\w*)";
+    // Palabras entre el día y la negación ("hoy a las 15 no", "no voy a poder el dia de hoy"), sin saltar a otro día ni a un "si".
+    private const string Filler = @"(?:(?!(?:" + DayWords + @"|si|pero|mejor|prefiero)\b)\w+ ){0,6}?";
+
+    /// <summary>
+    /// Por cada día nombrable, las dos formas de decir que ese día NO: "hoy no podre" (After) y
+    /// "no puedo hoy", "no puedo hoy a las 15" (Before). "mañana" es el día salvo cuando es la franja
+    /// ("a la mañana", "de mañana").
+    /// </summary>
+    private static readonly (string Day, Regex After, Regex Before)[] DayRejections = DayWords.Split('|').Select(d =>
+    {
+        var day = d == "manana" ? @"(?<!\b(?:la|esta|de) )\bmanana\b" : $@"\b{d}\b";
+        return (d, new Regex($"{day} {Filler}{Negation}", RegexOptions.Compiled),
+                   new Regex($@"{Negation} {Filler}{day}(?: a las? \d{{1,2}}(?:[:.]\d{{2}})?(?: ?hs)?\b)?", RegexOptions.Compiled));
+    }).ToArray();
+
+    /// <summary>
+    /// Qué contestó a los horarios: <see cref="Pick"/> = el que eligió; <see cref="Alternative"/> = dijo que
+    /// un día no puede y queda un solo horario de otro día (se le pregunta por ese, no se agenda solo).
+    /// Los dos null = no queda claro, pasa a la persona.
+    /// </summary>
+    public readonly record struct SlotReply(int? Pick, int? Alternative);
 
     /// <summary>
     /// Índice del horario elegido (0 o 1), o null si no queda claro (entonces pasa a la persona).
     /// Entiende "la primera", "el jueves", "10:30", "a las 11", "mañana".
     /// </summary>
-    public static int? ParseChoice(string? text, IReadOnlyList<DateTimeOffset> offered, DateTimeOffset now)
+    public static int? ParseChoice(string? text, IReadOnlyList<DateTimeOffset> offered, DateTimeOffset now) =>
+        ParseReply(text, offered, now).Pick;
+
+    /// <summary>
+    /// Lee la respuesta a los horarios ofrecidos. Nombrar un día no alcanza para agendarlo: "hoy no podre"
+    /// nombra hoy para decir que NO. Los días negados se descartan y el resto se lee sin ellos
+    /// ("hoy no puedo, mañana si" = mañana).
+    /// </summary>
+    public static SlotReply ParseReply(string? text, IReadOnlyList<DateTimeOffset> offered, DateTimeOffset now)
     {
-        if (offered.Count == 0) return null;
+        if (offered.Count == 0) return default;
         var t = Plain(text);
-        if (t.Length == 0 || CantOrOther.IsMatch(t)) return null;
+        if (t.Length == 0) return default;
+
+        // Días que dijo que no puede. Primero "hoy no ..." en todos los días y después "no ... hoy" sobre lo
+        // que queda, así en "hoy no puedo mañana si" el "no" es de hoy y no de mañana.
+        var rejected = new HashSet<int>();
+        foreach (var after in new[] { true, false })
+            foreach (var (day, afterRx, beforeRx) in DayRejections)
+            {
+                var rx = after ? afterRx : beforeRx;
+                if (!rx.IsMatch(t)) continue;
+                t = rx.Replace(t, " ");
+                for (var i = 0; i < offered.Count; i++)
+                    if (IsDay(offered[i], day, now)) rejected.Add(i);
+            }
+        t = Regex.Replace(t, @"\s+", " ").Trim();
+        if (CantOrOther.IsMatch(t)) return default;
 
         var hits = new HashSet<int>();
         if (First.IsMatch(t) && !Hour.Matches(t).Any(m => int.Parse(m.Groups[1].Value) > 2)) hits.Add(0);
@@ -181,7 +234,26 @@ public static class DemoScheduling
             }
         }
         // "si"/"dale" sueltos: solo si se ofreció un único horario.
-        if (hits.Count == 0 && offered.Count == 1 && Regex.IsMatch(t, @"^(si|dale|ok|perfecto|genial|joya|de una|va|bueno)\b")) hits.Add(0);
-        return hits.Count == 1 ? hits.First() : null;
+        if (hits.Count == 0 && offered.Count == 1
+            && Regex.IsMatch(t, @"^(hola )?(si+|sisi|dale+|ok|oka|okey|perfecto|genial|joya|de una|va|bueno|buenisimo|listo|claro|obvio|me sirve|me queda bien|esta bien)\b")) hits.Add(0);
+
+        hits.ExceptWith(rejected); // un horario del día que dijo que no puede no se agenda nunca
+        if (hits.Count == 1) return new SlotReply(hits.First(), null);
+        if (hits.Count > 1 || rejected.Count == 0) return default;
+
+        // Dijo que un día no y no eligió otro: si queda un solo horario y no propuso otro momento, se le ofrece ese.
+        var left = Enumerable.Range(0, offered.Count).Where(i => !rejected.Contains(i)).ToList();
+        return left.Count == 1 && !OtherWhen.IsMatch(t) ? new SlotReply(null, left[0]) : default;
+    }
+
+    private static bool IsDay(DateTimeOffset slot, string day, DateTimeOffset now)
+    {
+        var l = Local(slot).Date; var n = Local(now).Date;
+        return day switch
+        {
+            "hoy" => l == n,
+            "manana" => l == n.AddDays(1),
+            _ => Days[(int)l.DayOfWeek] == day,
+        };
     }
 }
