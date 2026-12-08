@@ -1,0 +1,28 @@
+{
+  "siteKey": "turnospro",
+  "slug": "turnos-online-gratis-que-incluye-y-cuando-conviene-pagar",
+  "title": "Turnos online gratis: qué incluye y cuándo conviene pagar",
+  "metaDescription": "Qué incluye un sistema de turnos online gratis, qué mirar antes de elegir y la cuenta para saber cuándo te conviene pasar a un plan pago, con ejemplos en pesos.",
+  "targetKeyword": "turnos online gratis",
+  "contentType": "Guide",
+  "publishedAt": "2026-12-08",
+  "faq": [
+    {
+      "question": "¿Hay un sistema de turnos online gratis para siempre?",
+      "answer": "Sí. TurnosPro tiene un plan Gratuito sin vencimiento y sin tarjeta: 100 reservas por mes, hasta 3 agendas con 1 servicio por agenda, cobros con Mercado Pago y transferencia y panel de métricas, con 5% de comisión por cobro online. Otros sistemas de Argentina también tienen plan gratis, cada uno con sus topes."
+    },
+    {
+      "question": "¿Cuándo conviene pasar del plan Gratuito a Plus?",
+      "answer": "Por plata, cuando cobrás online con Mercado Pago más de unos $267.000 por mes: ahí la cuota de $8.000 más el 2% sale menos que el 5% del Gratuito. Por funciones, cuando pasás las 100 reservas, necesitás más agendas o servicios, o querés recordatorios por WhatsApp."
+    },
+    {
+      "question": "¿El plan gratis de TurnosPro incluye recordatorios por WhatsApp?",
+      "answer": "No. Los recordatorios automáticos y la confirmación por WhatsApp vienen desde el plan Plus ($8.000 por mes)."
+    },
+    {
+      "question": "¿Qué pasa si llego a las 100 reservas del mes?",
+      "answer": "Tus clientes no pueden reservar online hasta el mes siguiente o hasta que cambies de plan; el contador está en el panel. Plus suma 200 reservas por mes y Advance, ilimitadas."
+    }
+  ],
+  "jsonLd": "{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"Article\",\"headline\":\"Turnos online gratis: qué incluye y cuándo conviene pagar\",\"description\":\"Qué incluye un sistema de turnos online gratis, qué mirar antes de elegir y la cuenta para saber cuándo te conviene pasar a un plan pago, con ejemplos en pesos.\",\"datePublished\":\"2026-12-08\",\"dateModified\":\"2026-12-08\",\"inLanguage\":\"es-AR\",\"author\":{\"@type\":\"Organization\",\"name\":\"TurnosPro\",\"url\":\"https://turnos-pro.com\"},\"publisher\":{\"@type\":\"Organization\",\"name\":\"TurnosPro\",\"url\":\"https://turnos-pro.com\"},\"mainEntityOfPage\":\"https://turnos-pro.com/blog/turnos-online-gratis-que-incluye-y-cuando-conviene-pagar/\"},{\"@type\":\"BreadcrumbList\",\"itemListElement\":[{\"@type\":\"ListItem\",\"position\":1,\"name\":\"Inicio\",\"item\":\"https://turnos-pro.com/\"},{\"@type\":\"ListItem\",\"position\":2,\"name\":\"Blog\",\"item\":\"https://turnos-pro.com/blog/\"},{\"@type\":\"ListItem\",\"position\":3,\"name\":\"Turnos online gratis: qué incluye y cuándo conviene pagar\",\"item\":\"https://turnos-pro.com/blog/turnos-online-gratis-que-incluye-y-cuando-conviene-pagar/\"}]},{\"@type\":\"FAQPage\",\"mainEntity\":[{\"@type\":\"Question\",\"name\":\"¿Hay un sistema de turnos online gratis para siempre?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Sí. TurnosPro tiene un plan Gratuito sin vencimiento y sin tarjeta: 100 reservas por mes, hasta 3 agendas con 1 servicio por agenda, cobros con Mercado Pago y transferencia y panel de métricas, con 5% de comisión por cobro online. Otros sistemas de Argentina también tienen plan gratis, cada uno con sus topes.\"}},{\"@type\":\"Question\",\"name\":\"¿Cuándo conviene pasar del plan Gratuito a Plus?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Por plata, cuando cobrás online con Mercado Pago más de unos $267.000 por mes: ahí la cuota de $8.000 más el 2% sale menos que el 5% del Gratuito. Por funciones, cuando pasás las 100 reservas, necesitás más agendas o servicios, o querés recordatorios por WhatsApp.\"}},{\"@type\":\"Question\",\"name\":\"¿El plan gratis de TurnosPro incluye recordatorios por WhatsApp?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"No. Los recordatorios automáticos y la confirmación por WhatsApp vienen desde el plan Plus ($8.000 por mes).\"}},{\"@type\":\"Question\",\"name\":\"¿Qué pasa si llego a las 100 reservas del mes?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Tus clientes no pueden reservar online hasta el mes siguiente o hasta que cambies de plan; el contador está en el panel. Plus suma 200 reservas por mes y Advance, ilimitadas.\"}}]}]}"
+}

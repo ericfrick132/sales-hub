@@ -1,0 +1,32 @@
+{
+  "siteKey": "turnospro",
+  "slug": "como-cobrar-sena-turno-mercado-pago",
+  "title": "Cómo cobrar seña por un turno con Mercado Pago (guía 2026)",
+  "metaDescription": "Cómo cobrar la seña de un turno con Mercado Pago: cuánto pedir, alias, link de pago o seña integrada en la reserva, y qué hacer si el cliente cancela.",
+  "targetKeyword": "cobrar seña turno mercado pago",
+  "contentType": "Guide",
+  "publishedAt": "2026-12-08",
+  "faq": [
+    {
+      "question": "¿Cómo cobro la seña de un turno con Mercado Pago?",
+      "answer": "Hay tres formas: pasar tu alias y esperar el comprobante, mandar un link de pago de Mercado Pago o usar un sistema de turnos con la seña integrada en la reserva. En TurnosPro conectás tu cuenta de Mercado Pago, activás la seña en los servicios que quieras y el cliente la paga al reservar; el turno se confirma solo cuando Mercado Pago aprueba el pago."
+    },
+    {
+      "question": "¿Cuánto conviene pedir de seña?",
+      "answer": "No hay un número único. Conviene que sea fácil de explicar y proporcional a lo que perdés si el turno se cae: en servicios cortos muchos negocios no piden seña o la piden solo a clientes nuevos, y en servicios largos o caros se pide un porcentaje o un monto fijo. En TurnosPro elegís porcentaje o monto fijo por servicio, y la seña nunca supera el precio."
+    },
+    {
+      "question": "¿Qué pasa si el cliente reserva y no paga la seña?",
+      "answer": "En TurnosPro el turno no se confirma: queda pendiente de pago y ese horario no se le ofrece a nadie más. No se cancela solo; si no paga, lo cancelás vos desde la agenda y el horario vuelve a quedar libre."
+    },
+    {
+      "question": "¿Cómo devuelvo una seña si el cliente cancela?",
+      "answer": "Como la plata está en tu cuenta de Mercado Pago, la devolución la hacés vos desde Mercado Pago, según tu política de cancelación. TurnosPro no retiene el dinero ni devuelve señas automáticamente."
+    },
+    {
+      "question": "¿TurnosPro cobra comisión por las señas?",
+      "answer": "Según el plan: 5% en Gratuito, 2% en Plus, 1% en Advance y 0% en Pro, sobre cada cobro online con Mercado Pago, aparte de las comisiones de tu cuenta de Mercado Pago. Los cobros en efectivo o por transferencia manual no pagan comisión de TurnosPro."
+    }
+  ],
+  "jsonLd": "{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"Article\",\"headline\":\"Cómo cobrar seña por un turno con Mercado Pago (guía 2026)\",\"description\":\"Cómo cobrar la seña de un turno con Mercado Pago: cuánto pedir, alias, link de pago o seña integrada en la reserva, y qué hacer si el cliente cancela.\",\"datePublished\":\"2026-12-08\",\"dateModified\":\"2026-12-08\",\"inLanguage\":\"es-AR\",\"author\":{\"@type\":\"Organization\",\"name\":\"TurnosPro\",\"url\":\"https://turnos-pro.com\"},\"publisher\":{\"@type\":\"Organization\",\"name\":\"TurnosPro\",\"url\":\"https://turnos-pro.com\"},\"mainEntityOfPage\":\"https://turnos-pro.com/blog/como-cobrar-sena-turno-mercado-pago/\"},{\"@type\":\"BreadcrumbList\",\"itemListElement\":[{\"@type\":\"ListItem\",\"position\":1,\"name\":\"Inicio\",\"item\":\"https://turnos-pro.com/\"},{\"@type\":\"ListItem\",\"position\":2,\"name\":\"Blog\",\"item\":\"https://turnos-pro.com/blog/\"},{\"@type\":\"ListItem\",\"position\":3,\"name\":\"Cómo cobrar seña por un turno con Mercado Pago (guía 2026)\",\"item\":\"https://turnos-pro.com/blog/como-cobrar-sena-turno-mercado-pago/\"}]},{\"@type\":\"FAQPage\",\"mainEntity\":[{\"@type\":\"Question\",\"name\":\"¿Cómo cobro la seña de un turno con Mercado Pago?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Hay tres formas: pasar tu alias y esperar el comprobante, mandar un link de pago de Mercado Pago o usar un sistema de turnos con la seña integrada en la reserva. En TurnosPro conectás tu cuenta de Mercado Pago, activás la seña en los servicios que quieras y el cliente la paga al reservar; el turno se confirma solo cuando Mercado Pago aprueba el pago.\"}},{\"@type\":\"Question\",\"name\":\"¿Cuánto conviene pedir de seña?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"No hay un número único. Conviene que sea fácil de explicar y proporcional a lo que perdés si el turno se cae: en servicios cortos muchos negocios no piden seña o la piden solo a clientes nuevos, y en servicios largos o caros se pide un porcentaje o un monto fijo. En TurnosPro elegís porcentaje o monto fijo por servicio, y la seña nunca supera el precio.\"}},{\"@type\":\"Question\",\"name\":\"¿Qué pasa si el cliente reserva y no paga la seña?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"En TurnosPro el turno no se confirma: queda pendiente de pago y ese horario no se le ofrece a nadie más. No se cancela solo; si no paga, lo cancelás vos desde la agenda y el horario vuelve a quedar libre.\"}},{\"@type\":\"Question\",\"name\":\"¿Cómo devuelvo una seña si el cliente cancela?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Como la plata está en tu cuenta de Mercado Pago, la devolución la hacés vos desde Mercado Pago, según tu política de cancelación. TurnosPro no retiene el dinero ni devuelve señas automáticamente.\"}},{\"@type\":\"Question\",\"name\":\"¿TurnosPro cobra comisión por las señas?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Según el plan: 5% en Gratuito, 2% en Plus, 1% en Advance y 0% en Pro, sobre cada cobro online con Mercado Pago, aparte de las comisiones de tu cuenta de Mercado Pago. Los cobros en efectivo o por transferencia manual no pagan comisión de TurnosPro.\"}}]}]}"
+}

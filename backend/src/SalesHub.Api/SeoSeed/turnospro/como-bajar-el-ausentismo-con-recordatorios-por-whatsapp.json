@@ -1,0 +1,28 @@
+{
+  "siteKey": "turnospro",
+  "slug": "como-bajar-el-ausentismo-con-recordatorios-por-whatsapp",
+  "title": "Cómo bajar el ausentismo con recordatorios por WhatsApp",
+  "metaDescription": "Cuándo mandar el recordatorio de un turno por WhatsApp, qué decir, cómo pedir confirmación con 1 o 2 y qué hacer con las cancelaciones para bajar el ausentismo.",
+  "targetKeyword": "reducir ausentismo turnos",
+  "contentType": "Guide",
+  "publishedAt": "2026-12-08",
+  "faq": [
+    {
+      "question": "¿Cuándo conviene mandar el recordatorio de un turno?",
+      "answer": "El día anterior es un buen comienzo: le da tiempo al cliente de reorganizarse y a vos de ofrecer el horario si cancela. Para turnos reservados con poca anticipación sirve también un recordatorio unas horas antes. Lo importante es que, si cancela, te quede tiempo de darle el horario a otra persona."
+    },
+    {
+      "question": "¿Qué tiene que decir el recordatorio por WhatsApp?",
+      "answer": "El nombre del negocio, el servicio, el día y la hora, y una sola acción: responder 1 para confirmar o 2 para cancelar. Corto y sin links innecesarios."
+    },
+    {
+      "question": "¿Los recordatorios de TurnosPro salen de mi número de WhatsApp?",
+      "answer": "Sí. Salen desde el número de WhatsApp de tu negocio, con la anticipación y el texto que elijas. Con el bot de confirmación el cliente responde 1 o 2 (también entiende \"dale\" o \"no puedo\") y, si cancela, el horario se libera en tu agenda."
+    },
+    {
+      "question": "¿Qué plan de TurnosPro incluye recordatorios por WhatsApp?",
+      "answer": "Desde el plan Plus, con 30 mensajes por mes en Plus, 100 en Advance y 250 en Pro; si necesitás más, comprás packs. El plan Gratuito no incluye WhatsApp."
+    }
+  ],
+  "jsonLd": "{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"Article\",\"headline\":\"Cómo bajar el ausentismo con recordatorios por WhatsApp\",\"description\":\"Cuándo mandar el recordatorio de un turno por WhatsApp, qué decir, cómo pedir confirmación con 1 o 2 y qué hacer con las cancelaciones para bajar el ausentismo.\",\"datePublished\":\"2026-12-08\",\"dateModified\":\"2026-12-08\",\"inLanguage\":\"es-AR\",\"author\":{\"@type\":\"Organization\",\"name\":\"TurnosPro\",\"url\":\"https://turnos-pro.com\"},\"publisher\":{\"@type\":\"Organization\",\"name\":\"TurnosPro\",\"url\":\"https://turnos-pro.com\"},\"mainEntityOfPage\":\"https://turnos-pro.com/blog/como-bajar-el-ausentismo-con-recordatorios-por-whatsapp/\"},{\"@type\":\"BreadcrumbList\",\"itemListElement\":[{\"@type\":\"ListItem\",\"position\":1,\"name\":\"Inicio\",\"item\":\"https://turnos-pro.com/\"},{\"@type\":\"ListItem\",\"position\":2,\"name\":\"Blog\",\"item\":\"https://turnos-pro.com/blog/\"},{\"@type\":\"ListItem\",\"position\":3,\"name\":\"Cómo bajar el ausentismo con recordatorios por WhatsApp\",\"item\":\"https://turnos-pro.com/blog/como-bajar-el-ausentismo-con-recordatorios-por-whatsapp/\"}]},{\"@type\":\"FAQPage\",\"mainEntity\":[{\"@type\":\"Question\",\"name\":\"¿Cuándo conviene mandar el recordatorio de un turno?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"El día anterior es un buen comienzo: le da tiempo al cliente de reorganizarse y a vos de ofrecer el horario si cancela. Para turnos reservados con poca anticipación sirve también un recordatorio unas horas antes. Lo importante es que, si cancela, te quede tiempo de darle el horario a otra persona.\"}},{\"@type\":\"Question\",\"name\":\"¿Qué tiene que decir el recordatorio por WhatsApp?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"El nombre del negocio, el servicio, el día y la hora, y una sola acción: responder 1 para confirmar o 2 para cancelar. Corto y sin links innecesarios.\"}},{\"@type\":\"Question\",\"name\":\"¿Los recordatorios de TurnosPro salen de mi número de WhatsApp?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Sí. Salen desde el número de WhatsApp de tu negocio, con la anticipación y el texto que elijas. Con el bot de confirmación el cliente responde 1 o 2 (también entiende \\\"dale\\\" o \\\"no puedo\\\") y, si cancela, el horario se libera en tu agenda.\"}},{\"@type\":\"Question\",\"name\":\"¿Qué plan de TurnosPro incluye recordatorios por WhatsApp?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Desde el plan Plus, con 30 mensajes por mes en Plus, 100 en Advance y 250 en Pro; si necesitás más, comprás packs. El plan Gratuito no incluye WhatsApp.\"}}]}]}"
+}
