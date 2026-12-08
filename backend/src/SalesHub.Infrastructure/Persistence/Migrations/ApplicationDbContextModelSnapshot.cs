@@ -2752,6 +2752,10 @@ namespace SalesHub.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(256)")
                         .HasColumnName("ctwa_clid");
 
+                    b.Property<string>("DemoEventId")
+                        .HasColumnType("text")
+                        .HasColumnName("demo_event_id");
+
                     b.Property<string>("DemoMeetUrl")
                         .HasColumnType("text")
                         .HasColumnName("demo_meet_url");

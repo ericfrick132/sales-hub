@@ -244,6 +244,7 @@ public partial class OnboardingService
         lead.Status = LeadStatus.DemoScheduled;
         lead.DemoScheduledAt = slot;
         lead.DemoMeetUrl = res.MeetUrl; // con Meet salen los recordatorios de 1 h y 10 min antes
+        lead.DemoEventId = res.MeetUrl is null ? null : res.EventId; // antes de cada recordatorio se mira si lo movieron o borraron
         await _db.SaveChangesAsync(ct);
         var when = DemoScheduling.Say(slot, DateTimeOffset.UtcNow);
         return new OnboardingResult(

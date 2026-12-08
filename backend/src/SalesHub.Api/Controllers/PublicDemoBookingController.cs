@@ -256,7 +256,7 @@ public class PublicDemoBookingController : ControllerBase
         var when = DemoScheduling.SayAbsolute(slot);
         var summary = $"{center}. {sites}. {(payments is null ? "" : $"Cobra con {payments}. ")}{routines}. {access}. Plan sugerido: {plan}.";
 
-        string? meetUrl = null;
+        string? meetUrl = null, eventId = null;
         if (agenda.Google)
         {
             var booking = await _calendar.BookAsync(slot, $"Demo {app} - {business ?? name ?? $"+{phone}"}",
@@ -274,6 +274,7 @@ public class PublicDemoBookingController : ControllerBase
                 });
             }
             meetUrl = booking.MeetUrl;
+            eventId = booking.EventId;
         }
 
         var result = await _ingest.IngestAsync(new LeadIngestRequest(
@@ -302,6 +303,7 @@ public class PublicDemoBookingController : ControllerBase
             lead.Status = LeadStatus.DemoScheduled;
             lead.DemoScheduledAt = slot;
             lead.DemoMeetUrl = meetUrl; // con Meet salen los recordatorios de 1 h y 10 min antes
+            lead.DemoEventId = eventId; // antes de cada recordatorio se mira si lo movieron o borraron
             lead.City ??= city;
             // El anuncio que lo trajo ({{ad.id}} viaja en utm_content), si el lead no venía ya de otro.
             lead.AdId ??= AdIdFrom(req.Attribution);

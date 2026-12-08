@@ -139,6 +139,13 @@ public class Lead
     public string? DemoMeetUrl { get; set; }
 
     /// <summary>
+    /// Id del evento de Google Calendar de la demo. Antes de cada recordatorio se mira el evento: si lo
+    /// movieron, la demo sigue al horario nuevo; si lo borraron (o Mateo lo rechazó), no sale nada.
+    /// Null en las demos agendadas antes del 8/12/2026: esas se buscan por el link del Meet.
+    /// </summary>
+    public string? DemoEventId { get; set; }
+
+    /// <summary>
     /// Horario de demo para el que ya salió el recordatorio de 1 hora antes / de 10 minutos antes
     /// (DemoReminderService). Si la demo se mueve, vuelven a salir.
     /// </summary>

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -230,6 +231,8 @@ public class GoogleCalendarClient
                     .ToArray(),
                 conferenceData = new { createRequest = new { requestId = Guid.NewGuid().ToString("N"), conferenceSolutionKey = new { type = "hangoutsMeet" } } },
                 reminders = new { useDefault = true },
+                // Mateo es invitado, no organizador: sin esto no puede mover la demo desde su calendario.
+                guestsCanModify = true,
             });
             var resp = await _http.SendAsync(req, ct);
             var raw = await resp.Content.ReadAsStringAsync(ct);
@@ -320,6 +323,121 @@ public class GoogleCalendarClient
         }
         return (opened, urls.Count, firstError);
     }
+
+    public enum DemoEventState { Found, Gone, Error }
+
+    /// <param name="Start">Inicio actual del evento: Mateo o Eric lo pueden haber movido.</param>
+    /// <param name="Why">Gone: por qué se da la demo por cancelada. Error: qué falló.</param>
+    public record DemoEvent(DemoEventState State, string? Id = null, DateTimeOffset? Start = null, string? MeetUrl = null, string? Why = null);
+
+    private static string EventsUrl(GoogleCalendarSettings s) =>
+        $"https://www.googleapis.com/calendar/v3/calendars/{Uri.EscapeDataString(s.CalendarId)}/events";
+
+    /// <summary>
+    /// Cómo está hoy en Google Calendar el evento de una demo (pedido de Eric 8/12/2026: Mateo arregla otro
+    /// horario por WhatsApp y cambia el evento; si el evento ya no existe, no sale el recordatorio).
+    /// Gone = lo borraron, o Mateo (u otro del equipo que no organiza) rechazó o sacó la invitación de su
+    /// calendario, que para Google es rechazarla. Sin id (demos de antes del 8/12) se busca por el link del Meet.
+    /// Si el evento todavía no deja que los invitados lo cambien, se lo habilita sin mandar mails.
+    /// </summary>
+    public async Task<DemoEvent> CheckDemoEventAsync(string? eventId, string? meetUrl, CancellationToken ct)
+    {
+        var s = await GetSettingsAsync(ct);
+        try
+        {
+            JsonElement ev;
+            if (!string.IsNullOrWhiteSpace(eventId))
+            {
+                var req = await AuthedAsync(s, HttpMethod.Get, $"{EventsUrl(s)}/{Uri.EscapeDataString(eventId)}", ct);
+                if (req is null) return new(DemoEventState.Error, Why: "Google Calendar sin conectar o token vencido");
+                var resp = await _http.SendAsync(req, ct);
+                var raw = await resp.Content.ReadAsStringAsync(ct);
+                if (resp.StatusCode is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.Gone)
+                    return new(DemoEventState.Gone, eventId, Why: "borraron el evento");
+                if (!resp.IsSuccessStatusCode)
+                    return new(DemoEventState.Error, Why: $"{(int)resp.StatusCode}: {raw[..Math.Min(raw.Length, 300)]}");
+                using var doc = JsonDocument.Parse(raw);
+                ev = doc.RootElement.Clone();
+            }
+            else
+            {
+                var code = MeetCodeOf(meetUrl);
+                if (code is null) return new(DemoEventState.Error, Why: "la demo no tiene evento ni link de Meet");
+                var (found, error) = await FindByMeetAsync(s, code, ct);
+                if (error is not null) return new(DemoEventState.Error, Why: error);
+                if (found is null) return new(DemoEventState.Gone, Why: "no esta mas el evento con ese Meet en el calendario");
+                ev = found.Value;
+            }
+
+            var id = ev.TryGetProperty("id", out var i) ? i.GetString() : eventId;
+            if (ev.TryGetProperty("status", out var st) && st.GetString() == "cancelled")
+                return new(DemoEventState.Gone, id, Why: "borraron el evento");
+            if (ev.TryGetProperty("attendees", out var atts) && atts.ValueKind == JsonValueKind.Array)
+                foreach (var a in atts.EnumerateArray())
+                {
+                    var email = a.TryGetProperty("email", out var e) ? e.GetString() : null;
+                    var organizer = a.TryGetProperty("organizer", out var o) && o.ValueKind == JsonValueKind.True;
+                    if (organizer || email is null || !AlwaysInvite.Contains(email, StringComparer.OrdinalIgnoreCase)) continue;
+                    if (a.TryGetProperty("responseStatus", out var rs) && rs.GetString() == "declined")
+                        return new(DemoEventState.Gone, id, Why: $"{email} rechazo o borro la invitacion");
+                }
+            if (!ev.TryGetProperty("start", out var start) || !start.TryGetProperty("dateTime", out var dt)
+                || !DateTimeOffset.TryParse(dt.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.None, out var startsAt))
+                return new(DemoEventState.Error, id, Why: "el evento no tiene hora de inicio (quedo de dia completo?)");
+
+            var canModify = ev.TryGetProperty("guestsCanModify", out var gm) && gm.ValueKind == JsonValueKind.True;
+            if (!canModify && id is not null) await LetGuestsModifyAsync(s, id, ct);
+            return new(DemoEventState.Found, id, startsAt.ToUniversalTime(), MeetUrlOf(ev));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _log.LogWarning(ex, "Google Calendar: no pude leer el evento de la demo {Event} / {Meet}", eventId, meetUrl);
+            return new(DemoEventState.Error, Why: ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// El evento con ese Meet entre hace 2 días y dentro de 90 (los borrados no vienen: showDeleted es false).
+    /// Error = no se pudo leer el calendario.
+    /// </summary>
+    private async Task<(JsonElement? Event, string? Error)> FindByMeetAsync(GoogleCalendarSettings s, string code, CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var baseUrl = $"{EventsUrl(s)}?singleEvents=true&maxResults=250" +
+                      $"&timeMin={Uri.EscapeDataString(now.AddDays(-2).UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ"))}" +
+                      $"&timeMax={Uri.EscapeDataString(now.AddDays(90).UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ"))}";
+        string? page = null;
+        for (var n = 0; n < 10; n++)
+        {
+            var req = await AuthedAsync(s, HttpMethod.Get, page is null ? baseUrl : $"{baseUrl}&pageToken={Uri.EscapeDataString(page)}", ct);
+            if (req is null) return (null, "Google Calendar sin conectar o token vencido");
+            var resp = await _http.SendAsync(req, ct);
+            var raw = await resp.Content.ReadAsStringAsync(ct);
+            if (!resp.IsSuccessStatusCode) return (null, $"{(int)resp.StatusCode}: {raw[..Math.Min(raw.Length, 300)]}");
+            using var doc = JsonDocument.Parse(raw);
+            if (doc.RootElement.TryGetProperty("items", out var items) && items.ValueKind == JsonValueKind.Array)
+                foreach (var ev in items.EnumerateArray())
+                    if (MeetCodeOf(MeetUrlOf(ev)) == code) return (ev.Clone(), null);
+            page = doc.RootElement.TryGetProperty("nextPageToken", out var p) ? p.GetString() : null;
+            if (page is null) return (null, null);
+        }
+        return (null, "el calendario tiene demasiados eventos para buscar el Meet");
+    }
+
+    /// <summary>Deja que los invitados (Mateo) muevan la demo, sin avisarle a nadie por mail. Si falla, solo queda en el log.</summary>
+    private async Task LetGuestsModifyAsync(GoogleCalendarSettings s, string eventId, CancellationToken ct)
+    {
+        var req = await AuthedAsync(s, HttpMethod.Patch, $"{EventsUrl(s)}/{Uri.EscapeDataString(eventId)}?sendUpdates=none", ct);
+        if (req is null) return;
+        req.Content = JsonContent.Create(new { guestsCanModify = true });
+        var resp = await _http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode)
+            _log.LogWarning("Google Calendar: no pude dejar que los invitados cambien la demo {Event} ({Status}): {Body}",
+                eventId, (int)resp.StatusCode, await resp.Content.ReadAsStringAsync(ct));
+    }
+
+    private static string? MeetCodeOf(string? meetUrl) =>
+        meetUrl is not null && MeetCodeRx.Match(meetUrl) is { Success: true } m ? m.Groups[1].Value.ToLowerInvariant() : null;
 
     /// <summary>El link del Meet del evento creado: hangoutLink, o la entrada "video" de conferenceData.</summary>
     private static string? MeetUrlOf(JsonElement ev)
