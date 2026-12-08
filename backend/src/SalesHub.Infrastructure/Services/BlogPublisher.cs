@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -181,15 +182,27 @@ public class BlogPublisher
         var sb = new StringBuilder();
         sb.AppendLine("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
         sb.AppendLine("<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">");
-        sb.AppendLine($"  <url><loc>{E(SiteBase(site))}/blog/</loc></url>");
+        // El índice cambia cuando cambia su artículo más reciente.
+        var blogLastmod = arts.Count == 0 ? "" : $"<lastmod>{Day(arts.Max(LastModified))}</lastmod>";
+        sb.AppendLine($"  <url><loc>{E(SiteBase(site))}/blog/</loc>{blogLastmod}</url>");
         foreach (var a in arts)
-        {
-            var lm = (a.UpdatedAt).ToString("yyyy-MM-dd");
-            sb.AppendLine($"  <url><loc>{E(ArticleUrl(site, a.Slug))}</loc><lastmod>{lm}</lastmod></url>");
-        }
+            sb.AppendLine($"  <url><loc>{E(ArticleUrl(site, a.Slug))}</loc><lastmod>{Day(LastModified(a))}</lastmod></url>");
         sb.AppendLine("</urlset>");
         return sb.ToString();
     }
+
+    /// <summary>
+    /// Última modificación real del artículo: la última edición de contenido (UpdatedAt) o la
+    /// publicación, la que sea posterior. Así un artículo agendado a futuro no sale con una fecha anterior.
+    /// </summary>
+    private static DateTimeOffset LastModified(SeoArticle a)
+    {
+        var published = a.PublishedAt ?? a.CreatedAt;
+        return a.UpdatedAt > published ? a.UpdatedAt : published;
+    }
+
+    /// <summary>Fecha W3C (yyyy-MM-dd) en UTC: con el timestamp legacy de Npgsql el offset depende del server.</summary>
+    private static string Day(DateTimeOffset d) => d.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     // ------------------------------------------------------------ helpers
 

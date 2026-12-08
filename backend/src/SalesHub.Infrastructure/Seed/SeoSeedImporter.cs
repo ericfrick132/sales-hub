@@ -176,7 +176,7 @@ public static class SeoSeedImporter
         existing.Title = title;
         existing.MetaDescription = metaDescription;
         existing.BodyMarkdown = body;
-        existing.FaqJson = faqJson;
+        if (!SameFaq(existing.FaqJson, faqJson)) existing.FaqJson = faqJson;
         existing.JsonLd = jsonLd;
         existing.ContentType = contentType;
         existing.WordCount = wordCount;
@@ -207,6 +207,25 @@ public static class SeoSeedImporter
             .Select(f => new FaqItem(f.Question!.Trim(), f.Answer!.Trim()))
             .ToList();
         return items.Count == 0 ? "[]" : JsonSerializer.Serialize(items);
+    }
+
+    /// <summary>
+    /// FaqJson es jsonb: Postgres lo devuelve normalizado (orden de claves, espacios, sin escapes \uXXXX),
+    /// así que comparar el texto daba "cambió" en cada arranque, movía UpdatedAt y con él el lastmod del
+    /// sitemap. Se compara el contenido (pregunta y respuesta, en orden).
+    /// </summary>
+    private static bool SameFaq(string? stored, string fresh)
+    {
+        try
+        {
+            var a = JsonSerializer.Deserialize<List<FaqItem>>(string.IsNullOrWhiteSpace(stored) ? "[]" : stored, ReadOptions) ?? new();
+            var b = JsonSerializer.Deserialize<List<FaqItem>>(fresh, ReadOptions) ?? new();
+            return a.SequenceEqual(b);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     private static DateTimeOffset? ParseUtc(string? s)
