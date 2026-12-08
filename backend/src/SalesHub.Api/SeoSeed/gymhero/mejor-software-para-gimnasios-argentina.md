@@ -18,7 +18,7 @@ En recepción tenés que ver en tres segundos si el socio puede entrar. Lo míni
 
 ### 3. Reservas de clases
 
-Cupos por clase, reservas desde el celular sin instalar ninguna app y cancelación con plazo (por ejemplo, hasta dos horas antes) para que el lugar se libere. Sin esto las clases de las 19 se desbordan y las de las 15 quedan vacías. Es crítico en un [box de CrossFit](/crossfit), en un [estudio de pilates](/pilates) con reformers contados, en [yoga](/yoga) y en [entrenamiento funcional](/funcional).
+Cupos por clase, reservas desde el celular (en la app o desde el navegador) y cancelación con plazo (por ejemplo, hasta dos horas antes) para que el lugar se libere. Sin esto las clases de las 19 se desbordan y las de las 15 quedan vacías. Es crítico en un [box de CrossFit](/crossfit), en un [estudio de pilates](/pilates) con reformers contados, en [yoga](/yoga) y en [entrenamiento funcional](/funcional).
 
 ### 4. Recordatorios por WhatsApp
 
@@ -46,7 +46,7 @@ Lo que dice cada proveedor sobre sí mismo, según su sitio (septiembre 2026). N
 
 | Software | Qué destaca (según su sitio, septiembre 2026) | Precio publicado |
 | --- | --- | --- |
-| GymHero | Semáforo de socios con QR en recepción, débito automático y cobros por MercadoPago, recordatorios de pago y de clases por WhatsApp, reservas desde el celular con cupos, control de acceso opcional por huella o reconocimiento facial, rutinas y planificador (Coaching Pro), reportes. Equipo en Buenos Aires, setup asistido en 1 día. | Starter ARS 50.000/mes; Coaching Pro (rutinas) ARS 69.000/mes; Multi-sede (2 sedes) ARS 99.000/mes; WhatsApp como complemento desde ARS 8.000/mes. 7 días gratis, sin tarjeta. |
+| GymHero | Semáforo de socios con QR en recepción, débito automático y cobros por MercadoPago, recordatorios de pago y de clases por WhatsApp, reservas desde el celular con cupos, app para socios en iPhone y Android, control de acceso opcional por huella o reconocimiento facial, rutinas y planificador (Coaching Pro), reportes. Equipo en Buenos Aires, setup asistido en 1 día. | Gratis para siempre hasta 30 socios activos, sin tarjeta (5 % de comisión en cobros online por Mercado Pago); Starter ARS 50.000/mes; Coaching Pro (rutinas) ARS 69.000/mes; Multi-sede (hasta 3 sedes) ARS 99.000/mes. Planes pagos sin comisión, con 50 mensajes de WhatsApp de prueba por mes; WhatsApp ilimitado, extra de ARS 10.000/mes. |
 | About a Gym | Control de acceso con QR, soporte por WhatsApp, "500+ gimnasios". | ARS 20.000/mes |
 | GymFlow | 15+ módulos, facturación AFIP, control de acceso, app para alumnos. | Consultar |
 | AccesoGym | Control de acceso, pagos, turnos y membresías. | Consultar |
@@ -62,10 +62,10 @@ Cómo leer la tabla, según lo que te duele:
 
 ## Cuánto cuesta un software para gimnasios en Argentina
 
-Los precios publicados van de **ARS 20.000 a ARS 80.000 por mes**: About a Gym publica ARS 20.000/mes según su sitio, GymHero arranca en ARS 50.000/mes con el plan Starter (cobros, reservas, control de acceso con QR y reportes) y Crossfy publica ARS 80.000/mes. Varios proveedores no publican precio y te piden que consultes. Cuando lo hagas, preguntá siempre por el precio final con IVA, si hay costo de alta, qué pasa cuando superás cierta cantidad de socios, si los mensajes de WhatsApp están incluidos y si el soporte está incluido.
+Los precios publicados de los planes pagos van de **ARS 20.000 a ARS 80.000 por mes**: About a Gym publica ARS 20.000/mes según su sitio, GymHero tiene un plan Gratis hasta 30 socios activos y sus planes pagos arrancan en ARS 50.000/mes con el Starter (cobros, reservas, control de acceso con QR y reportes) y Crossfy publica ARS 80.000/mes. Varios proveedores no publican precio y te piden que consultes. Cuando lo hagas, preguntá siempre por el precio final con IVA, si hay costo de alta, qué pasa cuando superás cierta cantidad de socios, si los mensajes de WhatsApp están incluidos y si el soporte está incluido.
 
-En GymHero hay tres planes mensuales, sin permanencia y sin costo de alta: Starter (ARS 50.000/mes) con semáforo con QR, débito automático, reservas con cupos y reportes; Coaching Pro (ARS 69.000/mes) que suma biblioteca de ejercicios, constructor de rutinas y planes por alumno; y Multi-sede (ARS 99.000/mes) para dos sedes. Los recordatorios por WhatsApp se contratan como complemento: ARS 8.000/mes hasta 1.000 mensajes o ARS 18.000/mes ilimitado. Probás 7 días gratis, sin tarjeta; al terminar elegís el plan. Los precios actualizados están siempre en [la sección de precios](/#precios).
+En GymHero hay un plan Gratis para siempre, sin tarjeta y hasta 30 socios activos (efectivo y transferencia sin comisión; el cobro online por Mercado Pago tiene una comisión del 5 %; débito automático, control de acceso, WhatsApp y rutinas quedan para los planes pagos), y tres planes pagos mensuales, sin comisión, sin permanencia y sin costo de alta: Starter (ARS 50.000/mes) con semáforo con QR, débito automático, reservas con cupos y reportes; Coaching Pro (ARS 69.000/mes) que suma biblioteca de ejercicios, constructor de rutinas y planes por alumno; y Multi-sede (ARS 99.000/mes) para hasta 3 sedes. Los planes pagos incluyen 50 mensajes de WhatsApp de prueba por mes; WhatsApp ilimitado es un extra de ARS 10.000/mes, el Asistente de WhatsApp (un bot por menú, sin IA) ARS 20.000/mes y la Detección de transferencias ARS 20.000/mes. El setup asistido no tiene costo. Los precios actualizados están siempre en [la sección de precios](/#precios).
 
 Para dimensionarlo: con que el sistema te recupere un par de cuotas de morosos por mes, ya se pagó solo. Lo que sigue es ganancia y horas que no pasás persiguiendo pagos.
 
-**[Probá GymHero gratis 7 días](/#precios)** — sin tarjeta y sin compromiso.
+**[Empezá gratis con GymHero](/#precios)** — plan Gratis para siempre, sin tarjeta y sin compromiso.
