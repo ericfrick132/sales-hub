@@ -95,7 +95,9 @@ public class BlogPublisher
     {
         var bodyHtml = Markdown.ToHtml(a.BodyMarkdown ?? "", _md);
         var faqHtml = RenderFaqVisible(a.FaqJson);
-        var jsonLd = FixJsonLdUrl(a.JsonLd, url);
+        // Si el artículo duplica una página del producto, el canonical apunta a esa página.
+        var canonical = CanonicalOverride(site, a.Slug) ?? url;
+        var jsonLd = FixJsonLdUrl(a.JsonLd, canonical);
         var siteUrl = SiteBase(site);
         var desc = E(a.MetaDescription);
         var title = E(a.Title);
@@ -109,8 +111,8 @@ public class BlogPublisher
         sb.AppendLine("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">");
         sb.AppendLine($"<title>{title}</title>");
         sb.AppendLine($"<meta name=\"description\" content=\"{desc}\">");
-        sb.AppendLine($"<link rel=\"canonical\" href=\"{E(url)}\">");
-        AppendSocialMeta(sb, site, "article", a.Title, a.MetaDescription, url);
+        sb.AppendLine($"<link rel=\"canonical\" href=\"{E(canonical)}\">");
+        AppendSocialMeta(sb, site, "article", a.Title, a.MetaDescription, canonical);
         if (!string.IsNullOrWhiteSpace(jsonLd))
             sb.AppendLine($"<script type=\"application/ld+json\">{jsonLd}</script>");
         sb.AppendLine($"<style>{Css}</style>");
@@ -184,7 +186,8 @@ public class BlogPublisher
         // El índice cambia cuando cambia su artículo más reciente.
         var blogLastmod = arts.Count == 0 ? "" : $"<lastmod>{Day(arts.Max(LastModified))}</lastmod>";
         sb.AppendLine($"  <url><loc>{E(SiteBase(site))}/blog/</loc>{blogLastmod}</url>");
-        foreach (var a in arts)
+        // Los que tienen canonical en otra página no van: el sitemap solo lista URLs canónicas.
+        foreach (var a in arts.Where(a => CanonicalOverride(site, a.Slug) is null))
             sb.AppendLine($"  <url><loc>{E(ArticleUrl(site, a.Slug))}</loc><lastmod>{Day(LastModified(a))}</lastmod></url>");
         sb.AppendLine("</urlset>");
         return sb.ToString();
@@ -202,6 +205,23 @@ public class BlogPublisher
 
     /// <summary>Fecha W3C (yyyy-MM-dd) en UTC: con el timestamp legacy de Npgsql el offset depende del server.</summary>
     private static string Day(DateTimeOffset d) => d.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    // ------------------------------------------------------------ Canonical
+
+    /// <summary>
+    /// Artículos del blog que duplican una página del sitio del producto: su canonical (y og:url) apunta a esa
+    /// página y no van al sitemap del blog. Clave "ProductKey/slug".
+    /// </summary>
+    private static readonly Dictionary<string, string> CanonicalOverrides = new(StringComparer.OrdinalIgnoreCase)
+    {
+        // 08/12/2026: la comparativa con Crossfy está en el blog (40 impresiones, pos. 17,5 en 90 días) y en el sitio
+        // (/comparativas, pos. 5,9): competían por las mismas búsquedas. Gana la del sitio.
+        ["gymhero/gymhero-vs-crossfy"] = "https://gymhero.fitness/comparativas/gymhero-vs-crossfy",
+    };
+
+    public static string? CanonicalOverride(SeoSite s, string? slug)
+        => string.IsNullOrWhiteSpace(s.ProductKey) || string.IsNullOrWhiteSpace(slug) ? null
+           : CanonicalOverrides.TryGetValue($"{s.ProductKey.Trim()}/{slug.Trim()}", out var u) ? u : null;
 
     // ------------------------------------------------------------ Open Graph / Twitter
 
