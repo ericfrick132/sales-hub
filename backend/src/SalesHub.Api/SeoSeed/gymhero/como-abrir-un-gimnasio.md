@@ -87,12 +87,13 @@ Un buen sistema resuelve cobros, acceso, reservas, recordatorios y reportes en u
 
 Para que lo pongas en el presupuesto, los planes de GymHero al momento de escribir esto:
 
+- **Gratis, para siempre.** Sin tarjeta y hasta 30 socios activos. Cobrás en efectivo o por transferencia sin comisión; el cobro online por Mercado Pago tiene una comisión del 5 %. Débito automático, control de acceso, WhatsApp y rutinas son de los planes pagos.
 - **Starter, ARS 50.000 por mes.** Cobros con débito automático por MercadoPago, reservas con cupos, control de acceso con QR y reportes. Es lo que necesita un gimnasio para abrir.
 - **Coaching Pro, ARS 69.000 por mes.** Suma biblioteca de ejercicios, constructor de rutinas y planes por alumno.
-- **Multi-sede, ARS 99.000 por mes.** Dos sedes, con descuento por sede extra.
-- **WhatsApp**, como complemento: ARS 8.000 por mes hasta 1.000 mensajes o ARS 18.000 ilimitado.
+- **Multi-sede, ARS 99.000 por mes.** Hasta 3 sedes, con descuento por sede extra.
+- **Extras de los planes pagos.** Los planes pagos no cobran comisión e incluyen 50 mensajes de WhatsApp de prueba por mes. WhatsApp ilimitado cuesta ARS 10.000 por mes; el Asistente de WhatsApp (un bot por menú, sin IA), ARS 20.000, y la Detección de transferencias, ARS 20.000.
 
-Sin costo de alta, sin permanencia, con setup asistido en un día y 7 días de prueba sin tarjeta; al terminar elegís el plan. Los precios actualizados están siempre en [la sección de precios](/#precios).
+Sin costo de alta, sin permanencia y con setup asistido sin costo en un día. Podés arrancar con el plan Gratis, sin tarjeta, y pasarte a un plan pago cuando lo necesites. Los precios actualizados están siempre en [la sección de precios](/#precios).
 
 ## 9. El primer mes: apertura y retención
 
@@ -105,4 +106,4 @@ Sin costo de alta, sin permanencia, con setup asistido en un día y 7 días de p
 
 Abrir un gimnasio es elegir bien el modelo y el local, calcular el punto de equilibrio con costos reales de tu ciudad, tener capital de trabajo para los meses de llenado y resolver antes de abrir cómo se cobra y cómo se controla el acceso. Lo primero es trabajo tuyo; lo último lo resuelve el software.
 
-**[Probá GymHero gratis 7 días](/#precios)** — sin tarjeta y sin compromiso. Configurás planes, débito automático y semáforo con QR en un día, antes de abrir.
+**[Empezá gratis con GymHero](/#precios)** — plan Gratis para siempre, sin tarjeta y sin compromiso. Configurás planes y cobros en un día, antes de abrir, y sumás el débito automático y el semáforo con QR con un plan pago.

@@ -1,0 +1,36 @@
+{
+  "siteKey": "gymhero",
+  "slug": "qr-huella-o-reconocimiento-facial-gimnasio",
+  "title": "QR, huella o facial: cómo elegir el acceso al gimnasio",
+  "metaDescription": "QR, huella o reconocimiento facial en tu gimnasio: cómo funciona cada uno, qué equipo comprar, cuándo sumar molinete y cómo elegir según tu operación.",
+  "targetKeyword": "qr huella o reconocimiento facial gimnasio",
+  "contentType": "Guide",
+  "publishedAt": "2026-12-08",
+  "faq": [
+    {
+      "question": "¿Qué conviene en un gimnasio: QR, huella o reconocimiento facial?",
+      "answer": "Depende de tu operación. Para un estudio o un box con clases con reserva y alguien que conoce a los alumnos, el QR desde el celular alcanza y no hace falta comprar equipos. Para un gimnasio con mucho tránsito e ingreso libre, la huella o el reconocimiento facial con molinete evitan que entre el que debe aunque nadie esté mirando."
+    },
+    {
+      "question": "¿Necesito comprar un equipo para controlar el acceso?",
+      "answer": "No. Con un QR impreso en recepción que el socio escanea con la app del gimnasio ya registrás cada ingreso y sabés si está al día. En GymHero el QR está incluido en los planes pagos, desde Starter a ARS 50.000 por mes; el plan Gratis no trae control de acceso."
+    },
+    {
+      "question": "¿La huella digital funciona con todos los socios?",
+      "answer": "No siempre. Algunas huellas se leen mal, por ejemplo con las manos muy secas, mojadas o con callos, y esos socios necesitan otra forma de entrar. Por eso conviene tener siempre una alternativa, como el QR desde el celular."
+    },
+    {
+      "question": "¿El molinete frena al socio que debe la cuota?",
+      "answer": "Con un molinete conectado a un equipo de huella o de reconocimiento facial compatible, GymHero sincroniza todos los días la vigencia de cada socio y el que tiene la cuota vencida no pasa. Sin molinete, cualquier método solo informa y alguien en recepción tiene que actuar."
+    },
+    {
+      "question": "¿Qué equipos de huella y reconocimiento facial funcionan con GymHero?",
+      "answer": "Lectores de huella USB en la PC de recepción, como el HID DigitalPersona 4500, con el GymHero Access Agent; equipos biométricos de red ZKTeco que envían cada marcación por ADMS/PUSH sin PC; terminales faciales ZKTeco como la SenseFace 2A, y terminales Hikvision como la DS-K1T343MWX, que se configuran con IP, usuario y contraseña. Los equipos se compran aparte al proveedor que elijas; el equipo de GymHero te dice qué comprar y lo deja funcionando."
+    },
+    {
+      "question": "¿Qué cuidados hay que tener con los datos biométricos de los socios?",
+      "answer": "Como buena práctica: informale al socio qué se guarda y para qué, pedile su consentimiento por escrito antes de registrarlo, ofrecé siempre una alternativa sin biometría como el QR, usá el dato solo para el ingreso y borralo del equipo cuando se da de baja. Antes de instalar el equipo, consultá con un asesor legal cómo se aplica a tu caso."
+    }
+  ],
+  "jsonLd": "{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"Article\",\"headline\":\"QR, huella o facial: cómo elegir el acceso al gimnasio\",\"description\":\"QR, huella o reconocimiento facial en tu gimnasio: cómo funciona cada uno, qué equipo comprar, cuándo sumar molinete y cómo elegir según tu operación.\",\"datePublished\":\"2026-12-08\",\"dateModified\":\"2026-12-08\",\"inLanguage\":\"es-AR\",\"author\":{\"@type\":\"Organization\",\"name\":\"GymHero\",\"url\":\"https://gymhero.fitness\"},\"publisher\":{\"@type\":\"Organization\",\"name\":\"GymHero\",\"url\":\"https://gymhero.fitness\"},\"mainEntityOfPage\":\"https://gymhero.fitness/blog/qr-huella-o-reconocimiento-facial-gimnasio/\"},{\"@type\":\"BreadcrumbList\",\"itemListElement\":[{\"@type\":\"ListItem\",\"position\":1,\"name\":\"Inicio\",\"item\":\"https://gymhero.fitness/\"},{\"@type\":\"ListItem\",\"position\":2,\"name\":\"Blog\",\"item\":\"https://gymhero.fitness/blog/\"},{\"@type\":\"ListItem\",\"position\":3,\"name\":\"QR, huella o facial: cómo elegir el acceso al gimnasio\",\"item\":\"https://gymhero.fitness/blog/qr-huella-o-reconocimiento-facial-gimnasio/\"}]},{\"@type\":\"FAQPage\",\"mainEntity\":[{\"@type\":\"Question\",\"name\":\"¿Qué conviene en un gimnasio: QR, huella o reconocimiento facial?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Depende de tu operación. Para un estudio o un box con clases con reserva y alguien que conoce a los alumnos, el QR desde el celular alcanza y no hace falta comprar equipos. Para un gimnasio con mucho tránsito e ingreso libre, la huella o el reconocimiento facial con molinete evitan que entre el que debe aunque nadie esté mirando.\"}},{\"@type\":\"Question\",\"name\":\"¿Necesito comprar un equipo para controlar el acceso?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"No. Con un QR impreso en recepción que el socio escanea con la app del gimnasio ya registrás cada ingreso y sabés si está al día. En GymHero el QR está incluido en los planes pagos, desde Starter a ARS 50.000 por mes; el plan Gratis no trae control de acceso.\"}},{\"@type\":\"Question\",\"name\":\"¿La huella digital funciona con todos los socios?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"No siempre. Algunas huellas se leen mal, por ejemplo con las manos muy secas, mojadas o con callos, y esos socios necesitan otra forma de entrar. Por eso conviene tener siempre una alternativa, como el QR desde el celular.\"}},{\"@type\":\"Question\",\"name\":\"¿El molinete frena al socio que debe la cuota?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Con un molinete conectado a un equipo de huella o de reconocimiento facial compatible, GymHero sincroniza todos los días la vigencia de cada socio y el que tiene la cuota vencida no pasa. Sin molinete, cualquier método solo informa y alguien en recepción tiene que actuar.\"}},{\"@type\":\"Question\",\"name\":\"¿Qué equipos de huella y reconocimiento facial funcionan con GymHero?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Lectores de huella USB en la PC de recepción, como el HID DigitalPersona 4500, con el GymHero Access Agent; equipos biométricos de red ZKTeco que envían cada marcación por ADMS/PUSH sin PC; terminales faciales ZKTeco como la SenseFace 2A, y terminales Hikvision como la DS-K1T343MWX, que se configuran con IP, usuario y contraseña. Los equipos se compran aparte al proveedor que elijas; el equipo de GymHero te dice qué comprar y lo deja funcionando.\"}},{\"@type\":\"Question\",\"name\":\"¿Qué cuidados hay que tener con los datos biométricos de los socios?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Como buena práctica: informale al socio qué se guarda y para qué, pedile su consentimiento por escrito antes de registrarlo, ofrecé siempre una alternativa sin biometría como el QR, usá el dato solo para el ingreso y borralo del equipo cuando se da de baja. Antes de instalar el equipo, consultá con un asesor legal cómo se aplica a tu caso.\"}}]}]}"
+}

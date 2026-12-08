@@ -1,0 +1,36 @@
+{
+  "siteKey": "gymhero",
+  "slug": "como-reducir-la-morosidad-en-un-gimnasio",
+  "title": "Cómo reducir la morosidad en un gimnasio: guía práctica",
+  "metaDescription": "Cómo reducir la morosidad en tu gimnasio: reglas claras, débito automático, recordatorios antes del vencimiento y seguimiento semanal de atrasados.",
+  "targetKeyword": "cómo reducir la morosidad en un gimnasio",
+  "contentType": "Guide",
+  "publishedAt": "2026-12-08",
+  "faq": [
+    {
+      "question": "¿Qué se considera morosidad en un gimnasio?",
+      "answer": "Un socio con plan activo que no pagó la cuota después del vencimiento y de los días de gracia que hayas definido. Para medirla, contá cuántos socios activos tienen la cuota vencida y separalos por días de atraso. Dejá afuera a los que se fueron sin avisar: son bajas, no morosos."
+    },
+    {
+      "question": "¿Conviene cobrar recargo por pagar fuera de término?",
+      "answer": "Puede ayudar si está escrito en el reglamento, el socio lo conoce desde la inscripción y lo aplicás igual a todos. Si se aplica a algunos sí y a otros no, genera más discusiones que pagos. Antes que el recargo, conviene tener resueltos el recordatorio previo y un medio de pago sin pasos."
+    },
+    {
+      "question": "¿Cuándo hay que mandar el recordatorio de pago?",
+      "answer": "Unos días antes del vencimiento, con la fecha, el monto y el link o el alias para pagar. Si no paga, un segundo contacto cuando termina el plazo de gracia y después una conversación en recepción. Más mensajes que eso cansan al socio."
+    },
+    {
+      "question": "¿Hay que dejar entrar a un socio que debe la cuota?",
+      "answer": "Es una decisión tuya, pero tiene que estar escrita: cuántos días de gracia hay y desde cuándo no puede entrar hasta regularizar. Lo importante es que recepción lo sepa en el momento, sin buscar en una planilla, y que la regla sea la misma para todos. Con un molinete conectado al sistema, el que debe directamente no pasa."
+    },
+    {
+      "question": "¿El débito automático termina con la morosidad?",
+      "answer": "No del todo, porque una tarjeta puede vencer o rechazar un cobro. Pero saca del medio el olvido y el paso de ir a pagar. Para los cobros rechazados necesitás un procedimiento: revisar cada semana quién quedó con la cuota vencida, avisarle y mandarle un link de pago."
+    },
+    {
+      "question": "¿Cómo ayuda GymHero a bajar la morosidad?",
+      "answer": "Muestra en recepción, con un semáforo, si el socio está al día o debe; tiene una pantalla de Próximos vencimientos con un botón para mandar el recordatorio por WhatsApp, y cobra con el Mercado Pago del gimnasio: débito automático en los planes pagos, pago con tarjeta o link de pago. El efectivo y las transferencias se registran a mano, y la caja diaria y los reportes salen de esos pagos. Hay un plan Gratis hasta 30 socios activos, sin débito automático ni WhatsApp, y planes pagos desde ARS 50.000 por mes."
+    }
+  ],
+  "jsonLd": "{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"Article\",\"headline\":\"Cómo reducir la morosidad en un gimnasio: guía práctica\",\"description\":\"Cómo reducir la morosidad en tu gimnasio: reglas claras, débito automático, recordatorios antes del vencimiento y seguimiento semanal de atrasados.\",\"datePublished\":\"2026-12-08\",\"dateModified\":\"2026-12-08\",\"inLanguage\":\"es-AR\",\"author\":{\"@type\":\"Organization\",\"name\":\"GymHero\",\"url\":\"https://gymhero.fitness\"},\"publisher\":{\"@type\":\"Organization\",\"name\":\"GymHero\",\"url\":\"https://gymhero.fitness\"},\"mainEntityOfPage\":\"https://gymhero.fitness/blog/como-reducir-la-morosidad-en-un-gimnasio/\"},{\"@type\":\"BreadcrumbList\",\"itemListElement\":[{\"@type\":\"ListItem\",\"position\":1,\"name\":\"Inicio\",\"item\":\"https://gymhero.fitness/\"},{\"@type\":\"ListItem\",\"position\":2,\"name\":\"Blog\",\"item\":\"https://gymhero.fitness/blog/\"},{\"@type\":\"ListItem\",\"position\":3,\"name\":\"Cómo reducir la morosidad en un gimnasio: guía práctica\",\"item\":\"https://gymhero.fitness/blog/como-reducir-la-morosidad-en-un-gimnasio/\"}]},{\"@type\":\"FAQPage\",\"mainEntity\":[{\"@type\":\"Question\",\"name\":\"¿Qué se considera morosidad en un gimnasio?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Un socio con plan activo que no pagó la cuota después del vencimiento y de los días de gracia que hayas definido. Para medirla, contá cuántos socios activos tienen la cuota vencida y separalos por días de atraso. Dejá afuera a los que se fueron sin avisar: son bajas, no morosos.\"}},{\"@type\":\"Question\",\"name\":\"¿Conviene cobrar recargo por pagar fuera de término?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Puede ayudar si está escrito en el reglamento, el socio lo conoce desde la inscripción y lo aplicás igual a todos. Si se aplica a algunos sí y a otros no, genera más discusiones que pagos. Antes que el recargo, conviene tener resueltos el recordatorio previo y un medio de pago sin pasos.\"}},{\"@type\":\"Question\",\"name\":\"¿Cuándo hay que mandar el recordatorio de pago?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Unos días antes del vencimiento, con la fecha, el monto y el link o el alias para pagar. Si no paga, un segundo contacto cuando termina el plazo de gracia y después una conversación en recepción. Más mensajes que eso cansan al socio.\"}},{\"@type\":\"Question\",\"name\":\"¿Hay que dejar entrar a un socio que debe la cuota?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Es una decisión tuya, pero tiene que estar escrita: cuántos días de gracia hay y desde cuándo no puede entrar hasta regularizar. Lo importante es que recepción lo sepa en el momento, sin buscar en una planilla, y que la regla sea la misma para todos. Con un molinete conectado al sistema, el que debe directamente no pasa.\"}},{\"@type\":\"Question\",\"name\":\"¿El débito automático termina con la morosidad?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"No del todo, porque una tarjeta puede vencer o rechazar un cobro. Pero saca del medio el olvido y el paso de ir a pagar. Para los cobros rechazados necesitás un procedimiento: revisar cada semana quién quedó con la cuota vencida, avisarle y mandarle un link de pago.\"}},{\"@type\":\"Question\",\"name\":\"¿Cómo ayuda GymHero a bajar la morosidad?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Muestra en recepción, con un semáforo, si el socio está al día o debe; tiene una pantalla de Próximos vencimientos con un botón para mandar el recordatorio por WhatsApp, y cobra con el Mercado Pago del gimnasio: débito automático en los planes pagos, pago con tarjeta o link de pago. El efectivo y las transferencias se registran a mano, y la caja diaria y los reportes salen de esos pagos. Hay un plan Gratis hasta 30 socios activos, sin débito automático ni WhatsApp, y planes pagos desde ARS 50.000 por mes.\"}}]}]}"
+}

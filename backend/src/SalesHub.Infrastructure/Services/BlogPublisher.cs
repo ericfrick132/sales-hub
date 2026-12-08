@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -94,7 +95,9 @@ public class BlogPublisher
     {
         var bodyHtml = Markdown.ToHtml(a.BodyMarkdown ?? "", _md);
         var faqHtml = RenderFaqVisible(a.FaqJson);
-        var jsonLd = FixJsonLdUrl(a.JsonLd, url);
+        // Si el artículo duplica una página del producto, el canonical apunta a esa página.
+        var canonical = CanonicalOverride(site, a.Slug) ?? url;
+        var jsonLd = FixJsonLdUrl(a.JsonLd, canonical);
         var siteUrl = SiteBase(site);
         var desc = E(a.MetaDescription);
         var title = E(a.Title);
@@ -108,13 +111,8 @@ public class BlogPublisher
         sb.AppendLine("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">");
         sb.AppendLine($"<title>{title}</title>");
         sb.AppendLine($"<meta name=\"description\" content=\"{desc}\">");
-        sb.AppendLine($"<link rel=\"canonical\" href=\"{E(url)}\">");
-        sb.AppendLine("<meta property=\"og:type\" content=\"article\">");
-        sb.AppendLine($"<meta property=\"og:title\" content=\"{title}\">");
-        sb.AppendLine($"<meta property=\"og:description\" content=\"{desc}\">");
-        sb.AppendLine($"<meta property=\"og:url\" content=\"{E(url)}\">");
-        sb.AppendLine($"<meta property=\"og:site_name\" content=\"{E(site.Name)}\">");
-        sb.AppendLine("<meta name=\"twitter:card\" content=\"summary_large_image\">");
+        sb.AppendLine($"<link rel=\"canonical\" href=\"{E(canonical)}\">");
+        AppendSocialMeta(sb, site, "article", a.Title, a.MetaDescription, canonical);
         if (!string.IsNullOrWhiteSpace(jsonLd))
             sb.AppendLine($"<script type=\"application/ld+json\">{jsonLd}</script>");
         sb.AppendLine($"<style>{Css}</style>");
@@ -156,13 +154,17 @@ public class BlogPublisher
     public static string RenderIndexHtml(SeoSite site, List<SeoArticle> arts)
     {
         var siteUrl = SiteBase(site);
+        var indexUrl = $"{siteUrl}/blog/";
+        var indexTitle = $"Blog · {site.Name}";
+        var indexDesc = $"Guías y artículos sobre {site.Sector} — {site.Name}.";
         var sb = new StringBuilder();
         sb.AppendLine("<!doctype html>");
         sb.AppendLine($"<html lang=\"{E(site.Language)}\"><head>");
         sb.AppendLine("<meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">");
-        sb.AppendLine($"<title>Blog · {E(site.Name)}</title>");
-        sb.AppendLine($"<meta name=\"description\" content=\"Guías y artículos sobre {E(site.Sector)} — {E(site.Name)}.\">");
-        sb.AppendLine($"<link rel=\"canonical\" href=\"{E(siteUrl)}/blog/\">");
+        sb.AppendLine($"<title>{E(indexTitle)}</title>");
+        sb.AppendLine($"<meta name=\"description\" content=\"{E(indexDesc)}\">");
+        sb.AppendLine($"<link rel=\"canonical\" href=\"{E(indexUrl)}\">");
+        AppendSocialMeta(sb, site, "website", indexTitle, indexDesc, indexUrl);
         sb.AppendLine($"<style>{Css}</style></head><body>");
         sb.AppendLine($"<header class=\"top\"><a href=\"{E(siteUrl)}\">{E(site.Name)}</a></header>");
         sb.AppendLine("<main class=\"article\"><h1>Blog</h1><ul class=\"postlist\">");
@@ -181,14 +183,87 @@ public class BlogPublisher
         var sb = new StringBuilder();
         sb.AppendLine("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
         sb.AppendLine("<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">");
-        sb.AppendLine($"  <url><loc>{E(SiteBase(site))}/blog/</loc></url>");
-        foreach (var a in arts)
-        {
-            var lm = (a.UpdatedAt).ToString("yyyy-MM-dd");
-            sb.AppendLine($"  <url><loc>{E(ArticleUrl(site, a.Slug))}</loc><lastmod>{lm}</lastmod></url>");
-        }
+        // El índice cambia cuando cambia su artículo más reciente.
+        var blogLastmod = arts.Count == 0 ? "" : $"<lastmod>{Day(arts.Max(LastModified))}</lastmod>";
+        sb.AppendLine($"  <url><loc>{E(SiteBase(site))}/blog/</loc>{blogLastmod}</url>");
+        // Los que tienen canonical en otra página no van: el sitemap solo lista URLs canónicas.
+        foreach (var a in arts.Where(a => CanonicalOverride(site, a.Slug) is null))
+            sb.AppendLine($"  <url><loc>{E(ArticleUrl(site, a.Slug))}</loc><lastmod>{Day(LastModified(a))}</lastmod></url>");
         sb.AppendLine("</urlset>");
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// Última modificación real del artículo: la última edición de contenido (UpdatedAt) o la
+    /// publicación, la que sea posterior. Así un artículo agendado a futuro no sale con una fecha anterior.
+    /// </summary>
+    private static DateTimeOffset LastModified(SeoArticle a)
+    {
+        var published = a.PublishedAt ?? a.CreatedAt;
+        return a.UpdatedAt > published ? a.UpdatedAt : published;
+    }
+
+    /// <summary>Fecha W3C (yyyy-MM-dd) en UTC: con el timestamp legacy de Npgsql el offset depende del server.</summary>
+    private static string Day(DateTimeOffset d) => d.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    // ------------------------------------------------------------ Canonical
+
+    /// <summary>
+    /// Artículos del blog que duplican una página del sitio del producto: su canonical (y og:url) apunta a esa
+    /// página y no van al sitemap del blog. Clave "ProductKey/slug".
+    /// </summary>
+    private static readonly Dictionary<string, string> CanonicalOverrides = new(StringComparer.OrdinalIgnoreCase)
+    {
+        // 08/12/2026: la comparativa con Crossfy está en el blog (40 impresiones, pos. 17,5 en 90 días) y en el sitio
+        // (/comparativas, pos. 5,9): competían por las mismas búsquedas. Gana la del sitio.
+        ["gymhero/gymhero-vs-crossfy"] = "https://gymhero.fitness/comparativas/gymhero-vs-crossfy",
+    };
+
+    public static string? CanonicalOverride(SeoSite s, string? slug)
+        => string.IsNullOrWhiteSpace(s.ProductKey) || string.IsNullOrWhiteSpace(slug) ? null
+           : CanonicalOverrides.TryGetValue($"{s.ProductKey.Trim()}/{slug.Trim()}", out var u) ? u : null;
+
+    // ------------------------------------------------------------ Open Graph / Twitter
+
+    /// <summary>
+    /// Imagen para compartir de cada sitio, por ProductKey. Solo URLs verificadas con curl
+    /// (200, image/*, 1200x630) el 08/12/2026; un sitio sin entrada sale sin og:image.
+    /// </summary>
+    private static readonly Dictionary<string, string> OgImages = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["gymhero"] = "https://gymhero.fitness/images/og-gymhero.jpg",
+        ["turnospro"] = "https://turnos-pro.com/og-turnospro.jpg",
+        ["playcrew"] = "https://playcrew.com.ar/og-playcrew.jpg",
+        ["archicloud"] = "https://archicloud.tech/og-image.png",
+        ["bunker"] = "https://bunker-app.com/og-bunker.jpg",
+        ["unistock"] = "https://dashflow.com.ar/og-dashflow.jpg",
+    };
+
+    private static string? OgImage(SeoSite s)
+        => !string.IsNullOrWhiteSpace(s.ProductKey) && OgImages.TryGetValue(s.ProductKey.Trim(), out var u) ? u : null;
+
+    /// <summary>Los blogs están escritos en español rioplatense: "es" → es_AR; otro idioma "xx-YY" → xx_YY.</summary>
+    private static string OgLocale(SeoSite s)
+    {
+        var lang = (s.Language ?? "").Trim();
+        return lang.Length == 0 || lang.StartsWith("es", StringComparison.OrdinalIgnoreCase) ? "es_AR" : lang.Replace('-', '_');
+    }
+
+    /// <summary>Metas og:* y twitter:* del &lt;head&gt;. Recibe los textos sin escapar: escapa acá.</summary>
+    private static void AppendSocialMeta(StringBuilder sb, SeoSite site, string ogType, string? title, string? description, string url)
+    {
+        var image = OgImage(site);
+        sb.AppendLine($"<meta property=\"og:type\" content=\"{E(ogType)}\">");
+        sb.AppendLine($"<meta property=\"og:title\" content=\"{E(title)}\">");
+        sb.AppendLine($"<meta property=\"og:description\" content=\"{E(description)}\">");
+        sb.AppendLine($"<meta property=\"og:url\" content=\"{E(url)}\">");
+        sb.AppendLine($"<meta property=\"og:site_name\" content=\"{E(site.Name)}\">");
+        sb.AppendLine($"<meta property=\"og:locale\" content=\"{E(OgLocale(site))}\">");
+        if (image is not null) sb.AppendLine($"<meta property=\"og:image\" content=\"{E(image)}\">");
+        sb.AppendLine($"<meta name=\"twitter:card\" content=\"{(image is null ? "summary" : "summary_large_image")}\">");
+        sb.AppendLine($"<meta name=\"twitter:title\" content=\"{E(title)}\">");
+        sb.AppendLine($"<meta name=\"twitter:description\" content=\"{E(description)}\">");
+        if (image is not null) sb.AppendLine($"<meta name=\"twitter:image\" content=\"{E(image)}\">");
     }
 
     // ------------------------------------------------------------ helpers

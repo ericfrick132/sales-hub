@@ -1,0 +1,32 @@
+{
+  "siteKey": "playcrew",
+  "slug": "como-cobrar-reservas-de-padel-con-mercado-pago",
+  "title": "Cómo cobrar reservas de pádel con Mercado Pago",
+  "metaDescription": "Seña o pago total, política de cancelación, cuánto cuesta cobrar online y cómo cobrar reservas de pádel con Mercado Pago directo a la cuenta de tu club.",
+  "targetKeyword": "cobrar reservas de pádel con mercado pago",
+  "contentType": "Guide",
+  "publishedAt": "2026-12-08",
+  "faq": [
+    {
+      "question": "¿Conviene pedir seña o el pago total de la reserva?",
+      "answer": "La seña compromete al jugador sin pedirle todo por adelantado y conviene en los turnos normales. El pago total conviene en los horarios más pedidos, con jugadores que no conocés y en eventos con cupo. Podés usar los dos según el horario."
+    },
+    {
+      "question": "¿La plata de las reservas va a mi cuenta o a la de PlayCrew?",
+      "answer": "A la tuya. En PlayCrew, software para clubes de pádel y tenis, conectás tu propia cuenta de Mercado Pago y lo que pagan los jugadores entra directo ahí. PlayCrew no toca la plata del club."
+    },
+    {
+      "question": "¿Cuánto cobra PlayCrew por cada reserva pagada con Mercado Pago?",
+      "answer": "En el plan Gratis, un 5% solo de lo que se cobra online con Mercado Pago; efectivo y transferencia no tienen comisión. En el plan Club (desde $40.000 por mes) no hay comisión. Aparte, Mercado Pago cobra su propia comisión por cada cobro."
+    },
+    {
+      "question": "¿Qué hago si un jugador cancela una reserva que ya pagó?",
+      "answer": "Depende de tu política: definí hasta cuándo se puede cancelar y qué pasa con la plata si cancela a tiempo (devolución o saldo a favor) o tarde (la seña queda para el club). Escribila y mostrala antes de que el jugador pague."
+    },
+    {
+      "question": "¿Se puede dividir el pago entre los cuatro jugadores?",
+      "answer": "Sí. En PlayCrew, después de reservar, el jugador puede dividir el pago entre 2, 3 o 4 jugadores, pagar su parte con Mercado Pago y mandarles el link de pago a los demás."
+    }
+  ],
+  "jsonLd": "{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"Article\",\"headline\":\"Cómo cobrar reservas de pádel con Mercado Pago\",\"description\":\"Seña o pago total, política de cancelación, cuánto cuesta cobrar online y cómo cobrar reservas de pádel con Mercado Pago directo a la cuenta de tu club.\",\"datePublished\":\"2026-12-08\",\"dateModified\":\"2026-12-08\",\"inLanguage\":\"es-AR\",\"author\":{\"@type\":\"Organization\",\"name\":\"PlayCrew\",\"url\":\"https://playcrew.com.ar\"},\"publisher\":{\"@type\":\"Organization\",\"name\":\"PlayCrew\",\"url\":\"https://playcrew.com.ar\"},\"mainEntityOfPage\":\"https://playcrew.com.ar/blog/como-cobrar-reservas-de-padel-con-mercado-pago/\"},{\"@type\":\"BreadcrumbList\",\"itemListElement\":[{\"@type\":\"ListItem\",\"position\":1,\"name\":\"Inicio\",\"item\":\"https://playcrew.com.ar/\"},{\"@type\":\"ListItem\",\"position\":2,\"name\":\"Blog\",\"item\":\"https://playcrew.com.ar/blog/\"},{\"@type\":\"ListItem\",\"position\":3,\"name\":\"Cómo cobrar reservas de pádel con Mercado Pago\",\"item\":\"https://playcrew.com.ar/blog/como-cobrar-reservas-de-padel-con-mercado-pago/\"}]},{\"@type\":\"FAQPage\",\"mainEntity\":[{\"@type\":\"Question\",\"name\":\"¿Conviene pedir seña o el pago total de la reserva?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"La seña compromete al jugador sin pedirle todo por adelantado y conviene en los turnos normales. El pago total conviene en los horarios más pedidos, con jugadores que no conocés y en eventos con cupo. Podés usar los dos según el horario.\"}},{\"@type\":\"Question\",\"name\":\"¿La plata de las reservas va a mi cuenta o a la de PlayCrew?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"A la tuya. En PlayCrew, software para clubes de pádel y tenis, conectás tu propia cuenta de Mercado Pago y lo que pagan los jugadores entra directo ahí. PlayCrew no toca la plata del club.\"}},{\"@type\":\"Question\",\"name\":\"¿Cuánto cobra PlayCrew por cada reserva pagada con Mercado Pago?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"En el plan Gratis, un 5% solo de lo que se cobra online con Mercado Pago; efectivo y transferencia no tienen comisión. En el plan Club (desde $40.000 por mes) no hay comisión. Aparte, Mercado Pago cobra su propia comisión por cada cobro.\"}},{\"@type\":\"Question\",\"name\":\"¿Qué hago si un jugador cancela una reserva que ya pagó?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Depende de tu política: definí hasta cuándo se puede cancelar y qué pasa con la plata si cancela a tiempo (devolución o saldo a favor) o tarde (la seña queda para el club). Escribila y mostrala antes de que el jugador pague.\"}},{\"@type\":\"Question\",\"name\":\"¿Se puede dividir el pago entre los cuatro jugadores?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Sí. En PlayCrew, después de reservar, el jugador puede dividir el pago entre 2, 3 o 4 jugadores, pagar su parte con Mercado Pago y mandarles el link de pago a los demás.\"}}]}]}"
+}

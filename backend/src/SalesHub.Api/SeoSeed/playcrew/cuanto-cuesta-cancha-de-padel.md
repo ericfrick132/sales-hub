@@ -2,7 +2,7 @@
 
 "Cuánto cuesta hacer una cancha de pádel" es la pregunta con la que empieza casi todo club, y la respuesta corta es incómoda: depende de cuántas canchas, si son techadas, en qué terreno y en qué mes preguntes, porque los fabricantes cotizan en dólares y la obra civil en pesos. Esta guía no te da un número mágico, porque sería falso. Te da algo más útil: todas las partidas que forman el costo, cómo pedir presupuestos comparables, cómo calcular cuántos turnos necesitás para recuperar la inversión y qué tenés que tener resuelto antes de abrir.
 
-La escribimos desde [PlayCrew](/), un software de gestión para clubes de pádel y tenis hecho en Argentina, así que vas a notar de qué lado estamos cuando hablemos de reservas y cobros. El resto aplica uses lo que uses.
+La escribimos desde [PlayCrew](/), software para clubes de pádel y tenis hecho en Buenos Aires, así que vas a notar de qué lado estamos cuando hablemos de reservas y cobros. El resto aplica uses lo que uses.
 
 ## Qué incluye el costo de una cancha de pádel
 
@@ -66,22 +66,21 @@ Con el club funcionando, esta cuenta se hace sola con los reportes de ocupación
 Los clubes que arrancan bien resolvieron cuatro cosas antes del primer turno:
 
 - **Reservas online 24/7.** Los jugadores reservan a la noche, desde el celular, cuando arman el partido. Si tienen que llamar o escribir, reservan en otro club. Necesitás una página pública de reservas propia, con la grilla en tiempo real.
-- **Señas con MercadoPago.** El turno que se cae sin seña es un turno perdido. La seña se cobra al reservar y entra directo en la cuenta del club; el que no viene, ya pagó.
+- **Señas con Mercado Pago.** El turno que se cae sin seña es un turno perdido. La seña se cobra al reservar y entra directo en la cuenta del club; el que no viene, ya pagó. Mirá [cómo cobrar reservas de pádel con Mercado Pago](/blog/como-cobrar-reservas-de-padel-con-mercado-pago/).
 - **Turnos fijos y precio pico.** Los grupos que juegan todos los martes a las 21 son la base del negocio: se cargan como turnos fijos. Y las 20 no pueden costar lo mismo que las 15: precio pico por franja.
-- **Cobros sin comisión.** Si el sistema te cobra una comisión por reserva, a 300 reservas por mes se convierte en tu costo fijo más caro. Buscá cuota fija.
+- **Cuánto te cuesta cobrar.** Hay sistemas con cuota fija, otros con comisión sobre cada cobro online y otros que combinan las dos. Multiplicá la comisión por lo que esperás cobrar online en un mes y sumale la cuota: ese es el costo real.
 
-Después vienen los torneos con ranking, las clases con profesores y el kiosco con stock, que es lo que hace que el jugador se quede en el club y no solo pase a jugar.
+Después vienen los torneos, las clases con profesores y el kiosco con stock, que es lo que hace que el jugador se quede en el club y no solo pase a jugar.
 
 ## El software: cuánto cuesta y qué mirar
 
-Para que lo pongas en la planilla, los planes de PlayCrew al momento de escribir esto, tomados de su checkout:
+Para que lo pongas en la planilla, los planes de PlayCrew al 8 de diciembre de 2026:
 
-- **Starter, ARS 60.000 por mes.** Hasta 3 canchas y 1 usuario del panel.
-- **Pro, ARS 90.000 por mes.** Hasta 6 canchas y 3 usuarios.
-- **Enterprise, ARS 120.000 por mes.** Hasta 9 canchas y usuarios ilimitados.
-- **Agente IA, ARS 150.000 por mes.** Canchas y usuarios ilimitados, más un agente de inteligencia artificial que atiende las consultas del club las 24 horas y crea reservas desde el chat.
+- **Gratis, $0 para siempre.** Calendario de canchas y reservas ilimitadas, canchas sin límite, reservas online desde la app de jugadores y el link del club, clientes y sedes, 1 usuario. Si cobrás online con Mercado Pago, PlayCrew se queda con el 5% de ese cobro; efectivo y transferencia, sin comisión. Sin tarjeta para empezar.
+- **Club, desde $40.000 por mes.** $40.000 hasta 3 canchas, $60.000 hasta 6 y $80.000 hasta 9. Sin el 5% de comisión. Suma kiosco y punto de venta con caja y stock, cuenta del turno, compras a proveedores, gastos, reportes y facturación, staff ilimitado con permisos y multi-sede.
+- **Add-ons del plan Club, $20.000 por mes cada uno.** Pack Social (torneos, cancha abierta y partidos armados), Pack Entrenamiento (profes y clases), asistente de WhatsApp y detección de transferencias.
 
-Todos con reservas y clientes ilimitados, señas con MercadoPago directo en tu cuenta, 0% de comisión por reserva, turnos fijos, precio pico, torneos con ranking ELO, clases, kiosco y reportes, y 14 días de prueba sin tarjeta. Los precios actualizados están siempre en [la página de precios](/precios).
+Para un club que abre, el plan Gratis alcanza para tener la grilla y las reservas online desde el primer día; cuando arranca el kiosco o los torneos, pasás al plan Club. Los precios actualizados están siempre en [la página de precios](/precios).
 
 Si estás comparando sistemas, leé [mejores software de reservas para clubes en Argentina](/blog/mejores-software-de-reservas-para-clubes-en-argentina/), [PlayCrew vs Alquila Tu Cancha](/blog/playcrew-vs-alquila-tu-cancha/) y [PlayCrew vs Playtomic Manager](/blog/playcrew-vs-playtomic-manager/). Y para el detalle por deporte, [software para clubes de pádel](/software-para-clubes-de-padel/) y [software para clubes de tenis](/software-para-clubes-de-tenis/).
 
@@ -91,10 +90,10 @@ Si estás comparando sistemas, leé [mejores software de reservas para clubes en
 - **Presupuestar sin cubierta y después querer techar.** La cubierta cambia la altura libre, la estructura y las luces. Decidilo antes.
 - **No calcular el capital de trabajo.** Los primeros meses de ocupación baja los paga el club, no los jugadores.
 - **Abrir sin reservas online ni señas.** El primer mes se anota en un cuaderno; el segundo, los turnos se caen y nadie sabe quién debe.
-- **Confiar en la comisión "chica" por reserva.** Multiplicala por tus reservas del mes antes de firmar.
+- **No hacer la cuenta de las comisiones.** Si el sistema cobra un porcentaje de cada cobro online, multiplicalo por lo que esperás cobrar en un mes antes de firmar.
 
 ## Resumen
 
 Hacer una cancha de pádel cuesta lo que digan tres presupuestos comparables, con fecha y moneda; abrir el club cuesta eso más el predio, la obra, la habilitación, el bar, el software y los meses de ocupación baja. Lo que decide si el negocio cierra no es el precio de la cancha: es la cuenta de turnos vendidos por franja contra costos fijos, y tener resueltos reservas, señas, turnos fijos y precio pico antes del primer partido.
 
-**[Probá PlayCrew 14 días gratis](https://playcrew.com.ar/register-club)** — sin tarjeta y sin comisión por reserva. Cargás canchas, franjas y turnos fijos antes de abrir, y tu página de reservas queda lista para el día uno.
+**[Creá la cuenta de tu club gratis](/register)**, sin tarjeta. Cargás canchas, franjas y turnos fijos antes de abrir, y tu página de reservas queda lista para el día uno.
