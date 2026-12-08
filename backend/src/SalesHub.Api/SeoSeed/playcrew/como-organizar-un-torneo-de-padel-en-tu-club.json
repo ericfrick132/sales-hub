@@ -1,0 +1,32 @@
+{
+  "siteKey": "playcrew",
+  "slug": "como-organizar-un-torneo-de-padel-en-tu-club",
+  "title": "Cómo organizar un torneo de pádel en tu club",
+  "metaDescription": "Formato americano o eliminación directa, categorías, cuenta de canchas, inscripción y cobro, bloqueo de canchas y resultados: cómo organizar un torneo de pádel.",
+  "targetKeyword": "cómo organizar un torneo de pádel",
+  "contentType": "Guide",
+  "publishedAt": "2026-12-08",
+  "faq": [
+    {
+      "question": "¿Qué es un torneo americano de pádel?",
+      "answer": "En los clubes argentinos se llama americano al torneo por zonas: las parejas juegan todos contra todos dentro de su zona y las mejores pasan a un cuadro de eliminación (la Copa de Oro). Los que no clasifican pueden jugar una Copa de Plata."
+    },
+    {
+      "question": "¿Cuántas parejas conviene poner por zona?",
+      "answer": "Lo habitual es 3 o 4. En una zona de 3 parejas se juegan 3 partidos y cada pareja juega 2; en una zona de 4 se juegan 6 partidos y cada pareja juega 3. Elegí según las canchas y las horas que tengas para el torneo."
+    },
+    {
+      "question": "¿Conviene cobrar la inscripción por adelantado?",
+      "answer": "Sí. La pareja que pagó la inscripción viene, y al armar las zonas sabés exactamente quiénes están confirmados. Si alguien paga en el club, registralo en el mismo lugar que los pagos online."
+    },
+    {
+      "question": "¿Puedo seguir alquilando canchas durante el torneo?",
+      "answer": "Sí, las que no uses para el torneo. En PlayCrew, software para clubes de pádel y tenis, solo se bloquean en la grilla las canchas que elegiste para el torneo, entre su fecha de inicio y de fin."
+    },
+    {
+      "question": "¿Cuánto cuesta organizar torneos con PlayCrew?",
+      "answer": "Los torneos vienen en el Pack Social, un add-on de $20.000 por mes sobre el plan Club, que cuesta $40.000 por mes hasta 3 canchas. El Pack Social también incluye cancha abierta y partidos armados."
+    }
+  ],
+  "jsonLd": "{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"Article\",\"headline\":\"Cómo organizar un torneo de pádel en tu club\",\"description\":\"Formato americano o eliminación directa, categorías, cuenta de canchas, inscripción y cobro, bloqueo de canchas y resultados: cómo organizar un torneo de pádel.\",\"datePublished\":\"2026-12-08\",\"dateModified\":\"2026-12-08\",\"inLanguage\":\"es-AR\",\"author\":{\"@type\":\"Organization\",\"name\":\"PlayCrew\",\"url\":\"https://playcrew.com.ar\"},\"publisher\":{\"@type\":\"Organization\",\"name\":\"PlayCrew\",\"url\":\"https://playcrew.com.ar\"},\"mainEntityOfPage\":\"https://playcrew.com.ar/blog/como-organizar-un-torneo-de-padel-en-tu-club/\"},{\"@type\":\"BreadcrumbList\",\"itemListElement\":[{\"@type\":\"ListItem\",\"position\":1,\"name\":\"Inicio\",\"item\":\"https://playcrew.com.ar/\"},{\"@type\":\"ListItem\",\"position\":2,\"name\":\"Blog\",\"item\":\"https://playcrew.com.ar/blog/\"},{\"@type\":\"ListItem\",\"position\":3,\"name\":\"Cómo organizar un torneo de pádel en tu club\",\"item\":\"https://playcrew.com.ar/blog/como-organizar-un-torneo-de-padel-en-tu-club/\"}]},{\"@type\":\"FAQPage\",\"mainEntity\":[{\"@type\":\"Question\",\"name\":\"¿Qué es un torneo americano de pádel?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"En los clubes argentinos se llama americano al torneo por zonas: las parejas juegan todos contra todos dentro de su zona y las mejores pasan a un cuadro de eliminación (la Copa de Oro). Los que no clasifican pueden jugar una Copa de Plata.\"}},{\"@type\":\"Question\",\"name\":\"¿Cuántas parejas conviene poner por zona?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Lo habitual es 3 o 4. En una zona de 3 parejas se juegan 3 partidos y cada pareja juega 2; en una zona de 4 se juegan 6 partidos y cada pareja juega 3. Elegí según las canchas y las horas que tengas para el torneo.\"}},{\"@type\":\"Question\",\"name\":\"¿Conviene cobrar la inscripción por adelantado?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Sí. La pareja que pagó la inscripción viene, y al armar las zonas sabés exactamente quiénes están confirmados. Si alguien paga en el club, registralo en el mismo lugar que los pagos online.\"}},{\"@type\":\"Question\",\"name\":\"¿Puedo seguir alquilando canchas durante el torneo?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Sí, las que no uses para el torneo. En PlayCrew, software para clubes de pádel y tenis, solo se bloquean en la grilla las canchas que elegiste para el torneo, entre su fecha de inicio y de fin.\"}},{\"@type\":\"Question\",\"name\":\"¿Cuánto cuesta organizar torneos con PlayCrew?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Los torneos vienen en el Pack Social, un add-on de $20.000 por mes sobre el plan Club, que cuesta $40.000 por mes hasta 3 canchas. El Pack Social también incluye cancha abierta y partidos armados.\"}}]}]}"
+}
