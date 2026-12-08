@@ -1,104 +1,80 @@
 # PlayCrew vs Alquila Tu Cancha: comparativa de software para clubes (2026)
 
-Alquila Tu Cancha, o ATC, es el sistema de reservas de canchas más conocido en Argentina: los jugadores lo buscan por nombre junto al de su club para reservar. Si tenés un complejo de pádel, tenis o fútbol, casi seguro ya lo evaluaste o ya lo usás. Esta comparativa la escribimos desde [PlayCrew](/), así que sabés de qué lado estamos. Los datos de ATC salen de sus páginas públicas de planes, de gestión de clubes y de "cómo funciona", relevadas en septiembre de 2026, y los citamos tal cual. Los de PlayCrew son los planes vigentes en el checkout a la misma fecha. Si algo cambió, avisanos y lo corregimos.
+Alquila Tu Cancha, o ATC, es uno de los sistemas de reservas de canchas con más historia en Argentina: en su sitio dice que tiene más de 10 años digitalizando complejos deportivos y que más de 1000 clubes argentinos lo eligen. Si tenés un complejo de pádel, tenis o fútbol, seguramente ya lo evaluaste o ya lo usás.
+
+Esta comparativa la escribimos desde [PlayCrew](/), software para clubes de pádel y tenis hecho en Buenos Aires, así que sabés de qué lado estamos. Los datos de ATC salen de sus páginas públicas (clubes.atcsports.io, clubes.atcsports.io/precios y atcsports.io/sistema-de-gestion-de-clubes), leídas el 8 de diciembre de 2026, y los citamos tal cual. Los de PlayCrew son los de [nuestra página de precios](/precios) a la misma fecha. Si algo cambió, avisanos y lo corregimos.
 
 ## Resumen en 30 segundos
 
-- **Precio y moneda:** ATC cobra en dólares: USD 50 por mes hasta 3 canchas, USD 80 hasta 6 y USD 100 desde 7, con 20% de descuento pagando el año. PlayCrew cobra en pesos: ARS 60.000 por mes hasta 3 canchas, 90.000 hasta 6, 120.000 hasta 9 y 150.000 con canchas ilimitadas y agente de IA.
-- **Comisión:** PlayCrew no cobra comisión por reserva ni por cobro; la seña entra directo en la cuenta de MercadoPago del club. ATC no publica en su sitio si cobra comisión.
-- **Jugadores:** ATC tiene una app de jugadores para iOS y Android, con la que reservan en los complejos afiliados, y una marca que los jugadores ya conocen. PlayCrew tiene un buscador de clubes y la página pública de cada club.
-- **Operación:** los dos tienen web de reservas 24/7, señas con MercadoPago, turnos fijos, precios por día y horario, caja y stock, reportes y multiusuario. PlayCrew suma torneos con ranking ELO, clases con profesores y un agente de IA; ATC suma filmación de partidos y banners con QR, y lista torneos, clases y armado de partidos como próximamente en su página de "cómo funciona".
-- **Prueba y soporte:** ATC da 30 días de prueba con capacitación; PlayCrew, 14 días sin tarjeta y soporte en Argentina.
+- **Precio:** ATC publica ATC Manager a $75.000 por mes de 1 a 3 canchas, $118.000 de 4 a 6 y $154.000 desde 7, y una versión con su integración de WhatsApp a $121.000, $186.000 y $244.000. PlayCrew tiene un plan Gratis y el plan Club a $40.000 por mes hasta 3 canchas, $60.000 hasta 6 y $80.000 hasta 9, con add-ons de $20.000.
+- **Comisión:** ATC dice que sus "precios son fijos y sin comisiones". En PlayCrew, el plan Club no tiene comisión y el plan Gratis cobra un 5% solo de lo que se cobra online con Mercado Pago.
+- **Cómo se prueba:** ATC da un mes gratis, sin tarjeta y con implementación incluida. PlayCrew tiene un plan Gratis que no vence, sin tarjeta.
+- **Jugadores:** ATC tiene app para iOS y Android con la que los jugadores reservan y se suman a partidos, y una marca que muchos jugadores ya conocen. PlayCrew tiene app de jugadores y un [directorio de clubes](/clubes/), con una comunidad que recién empieza.
+- **Funciones:** los dos cubren reservas online, cobros con Mercado Pago, caja y stock, facturación, torneos, clases y WhatsApp. ATC suma streaming de partidos con Beelup; PlayCrew suma la detección de transferencias y un plan gratis para siempre.
 
-Si tus jugadores ya reservan por la app de ATC y no querés cambiarles el hábito, ATC es la opción de menor fricción. Si querés pagar en pesos, sin comisión, y necesitás torneos con ranking, clases y un sistema pensado para operar el club completo, PlayCrew te da más producto por una cuota fija.
+Si tus jugadores ya reservan por la app de ATC y querés una implementación acompañada, ATC es una opción sólida. Si querés empezar sin pagar, sumar módulos de a uno cuando los necesites y que la plata de las reservas entre directo en tu Mercado Pago, PlayCrew te da eso con precio publicado.
 
 ## Tabla comparativa
 
-Lo que publica cada uno a septiembre de 2026: ATC en su sitio, PlayCrew en su checkout.
-
-| | PlayCrew | Alquila Tu Cancha |
+| | PlayCrew | Alquila Tu Cancha (ATC Manager) |
 | --- | --- | --- |
-| Planes | Starter, Pro, Enterprise, Agente IA | Base, Estándar, Full (según cantidad de canchas y país) |
-| Precio mensual | ARS 60.000 (hasta 3 canchas), 90.000 (hasta 6), 120.000 (hasta 9), 150.000 (ilimitadas, con agente de IA) | USD 50 (1 a 3 canchas), USD 80 (4 a 6), USD 100 (7 o más) |
-| Precio con pago anual | No publicado | USD 40, 64 y 80 por mes (20% de descuento) |
-| Moneda | Pesos argentinos | Dólares |
-| Comisión por reserva o por cobro | 0% | No publicada |
-| Prueba gratis | 14 días, sin tarjeta | 30 días, con capacitación virtual |
-| Usuarios del panel | 1 (Starter), 3 (Pro), ilimitados (Enterprise y Agente IA) | Ilimitados, con roles y permisos, sin costo adicional |
-| Web de reservas 24/7 | Sí, página pública del club | Sí, sitio propio de cada complejo |
-| App de jugadores | Buscador de clubes para jugadores | App iOS y Android para reservar en complejos afiliados |
-| Señas y cobros anticipados | MercadoPago, directo en la cuenta del club, configurable por servicio | MercadoPago, porcentaje de seña por cancha y política de cancelación con devolución automática |
-| Turnos fijos | Sí | Sí |
-| Precio por día y horario (precio pico) | Sí | Sí |
-| Torneos | Sí, con brackets y ranking ELO de 0.5 a 8.0 | "Eventos y torneos" en su página de gestión; "gestión de torneos" listada como próximamente en "cómo funciona" |
-| Clases y profesores | Sí | Próximamente, según su sitio |
-| Armado de partidos entre jugadores | No | Próximamente, según su sitio |
-| Caja, consumos y stock | Kiosco con stock y punto de venta | Caja con movimientos diarios, consumos y stock |
-| Reportes | Ingresos y ocupación | Estadísticas en tiempo real |
-| Filmación de partidos | No | Sí |
-| Agente de IA para el club | Sí, en el plan Agente IA | Integración con API de WhatsApp próximamente |
-| Deportes | Pádel, tenis y fútbol | Complejos deportivos en general |
-| Presencia | Argentina | Entre 9 y 13 países de América Latina y Estados Unidos, según la página |
+| Precio mensual, 1 a 3 canchas | Gratis $0, o Club $40.000 | $75.000 ($121.000 con WhatsApp PRO) |
+| Precio mensual, 4 a 6 canchas | Club $60.000 | $118.000 ($186.000 con WhatsApp PRO) |
+| Precio mensual, más canchas | Club $80.000 hasta 9 | $154.000 desde 7 ($244.000 con WhatsApp PRO) |
+| Pago anual | Disponible, ver [precios](/precios) | 20% de descuento |
+| Comisión | Gratis: 5% solo de los cobros online. Club: sin comisión | "Precios fijos y sin comisiones" |
+| Cómo se empieza | Plan Gratis para siempre, sin tarjeta | Un mes gratis, sin tarjeta, con implementación |
+| Usuarios del panel | 1 en Gratis, staff ilimitado en Club | Ilimitados, con roles, sin costo extra |
+| App de jugadores | App PlayCrew (iOS y Android) y directorio de clubes | App ATC (iOS y Android), con partidos |
+| Cobros y señas | Mercado Pago directo a la cuenta del club; seña por porcentaje o monto fijo | Cobros por Mercado Pago; modalidad "tarjeta en garantía" para señas |
+| Turnos fijos y precio por horario | Sí | Sí |
+| Torneos | Pack Social, add-on de $20.000 | Torneos, en su lista de funciones |
+| Clases y profes | Pack Entrenamiento, add-on de $20.000 | Clases y academia, en su lista de funciones |
+| Caja, stock y facturación | Plan Club | Sí |
+| WhatsApp | Respuesta automática con link (Club); asistente que reserva por chat (add-on de $20.000) | Respuestas automáticas, confirmación, recordatorios y reventa; WhatsApp PRO desde $46.000 extra |
+| Streaming de partidos | No | Con Beelup |
+| Presencia | Argentina | Más de 1000 clubes argentinos; su sitio menciona 10 países |
 
-Fuentes: checkout de playcrew.com.ar y atcsports.io (planes, sistema de gestión de clubes y cómo funciona), septiembre de 2026.
+Fuentes: [precios de PlayCrew](/precios); clubes.atcsports.io, clubes.atcsports.io/precios y atcsports.io/sistema-de-gestion-de-clubes, leídas el 08/12/2026. La página de precios de ATC no aclara la moneda y otra de sus páginas todavía dice "desde 40 USD por mes": confirmá con ellos el precio vigente para tu club.
 
-## Precio: pesos contra dólares
+## Precio: qué entra en cada cuota
 
-La primera diferencia está en la moneda. ATC publica sus planes en dólares: USD 50 por mes para 1 a 3 canchas, USD 80 para 4 a 6 y USD 100 para 7 o más, con un 20% de descuento si pagás el año (USD 40, 64 y 80 por mes). Su sitio aclara que los planes varían según la cantidad de canchas y el país, así que el precio final para Argentina hay que confirmarlo con ellos.
+Las cuotas no se pueden comparar solo por el número, porque cada uno arma los planes distinto.
 
-PlayCrew publica sus planes en pesos y los cobra mes a mes:
+En PlayCrew arrancás en el plan Gratis: calendario y reservas ilimitadas, canchas sin límite, reservas online desde la app y el link del club, y 1 usuario. Si cobrás online con Mercado Pago, PlayCrew se queda con el 5% de ese cobro; efectivo y transferencia, sin comisión. Cuando necesitás kiosco, caja, reportes, facturación o más usuarios, pasás al plan Club ($40.000 hasta 3 canchas) y el 5% desaparece. Torneos, clases, el asistente de WhatsApp y la detección de transferencias se suman de a uno, a $20.000 cada uno.
 
-- **Starter, ARS 60.000 por mes.** Hasta 3 canchas y 1 usuario del panel.
-- **Pro, ARS 90.000 por mes.** Hasta 6 canchas y 3 usuarios.
-- **Enterprise, ARS 120.000 por mes.** Hasta 9 canchas y usuarios ilimitados.
-- **Agente IA, ARS 150.000 por mes.** Canchas y usuarios ilimitados, más un agente de inteligencia artificial que atiende las consultas del club las 24 horas y crea reservas desde el chat.
+ATC publica dos versiones por rango de canchas: ATC Manager y ATC Manager con WhatsApp PRO. En su página de precios, las dos listan reservas online, cobros por Mercado Pago, gestión multiusuario, caja y stock, facturación, armado de partidos, métricas, respuestas automáticas, confirmación de reservas y recordatorios. Si para vos son clave los torneos o las clases, preguntales qué incluye exactamente cada plan.
 
-Todos con 14 días de prueba (sin tarjeta), reservas y clientes ilimitados y sin comisión. Los precios actualizados están siempre en [la página de precios](/precios).
+Hacé la cuenta con lo que tu club usa de verdad: un club de 3 canchas que necesita caja y torneos paga en PlayCrew $40.000 del plan Club más $20.000 del Pack Social. Compará ese número con la cotización que te pasen.
 
-Para comparar, convertí los dólares de ATC al tipo de cambio del día y sumale la comisión, si la hubiera: su sitio no la publica, así que preguntá antes de firmar. Con la cuota en pesos de PlayCrew sabés de antemano cuánto pagás cada mes.
+## Jugadores y app
 
-## Jugadores: la ventaja de ATC
+ATC tiene app de jugadores para iOS y Android: el jugador busca un complejo, ve la disponibilidad y reserva, y también puede sumarse a partidos o abrir el suyo. Para un club cuyos jugadores ya tienen la app instalada, es una ventaja concreta.
 
-ATC tiene una app de jugadores para iOS y Android. El jugador busca un complejo afiliado, ve la disponibilidad y reserva al instante. Y tiene algo que no se compra: los jugadores ya conocen la marca y muchos la buscan por nombre. Para un club que quiere que le lleguen jugadores nuevos desde una app que ya está instalada, es una ventaja concreta.
+PlayCrew tiene app para iOS y Android con partidos abiertos por ciudad, nivel y horario, y un [directorio de clubes](/clubes/) donde los jugadores encuentran cancha y reservan gratis. Cada club tiene además su página de reservas con link propio para compartir por WhatsApp o Instagram. Es una comunidad más chica que la de ATC.
 
-PlayCrew tiene un buscador de clubes para que los jugadores encuentren cancha y reserven, y cada club tiene su página pública de reservas 24/7. Sirve para tus propios clientes y para el que te busca en Google; no es una comunidad del tamaño de la de ATC en Argentina.
+## Cobros y señas
 
-## Operación del club: parecidos en la base, distintos arriba
+En PlayCrew conectás tu cuenta de Mercado Pago y el jugador paga la reserva o la seña al reservar; la plata va directo a tu cuenta. Elegís si la seña es un porcentaje del total o un monto fijo, y el pago se puede dividir entre los que juegan. Mirá cómo se configura en [cómo pedir seña y anticipación mínima](/ayuda/como-pedir-sena-y-anticipacion-minima/).
 
-En lo básico son parecidos, y eso es una buena noticia para el que compara: los dos tienen web de reservas las 24 horas, disponibilidad en tiempo real, turnos fijos, precios distintos por día y horario, señas con MercadoPago con política de cancelación, caja con consumos y stock, reportes y varios usuarios en el panel.
-
-Las diferencias aparecen en lo que hay arriba de eso:
-
-- **Torneos.** PlayCrew incluye torneos con brackets y **ranking ELO** de 0.5 a 8.0, para que los jugadores tengan nivel y los cuadros se armen solos. ATC menciona eventos y torneos en su página de gestión, y en "cómo funciona" lista la gestión de torneos como próximamente; consultale qué está disponible hoy.
-- **Clases y profesores.** PlayCrew tiene agenda de clases con profesores. En ATC figura como próximamente.
-- **Agente de IA.** En el plan Agente IA, PlayCrew atiende las consultas del club las 24 horas y crea reservas desde el chat. ATC lista la integración con la API de WhatsApp como próximamente.
-- **Filmación de partidos.** ATC la incluye en sus planes; PlayCrew no la tiene.
-- **Usuarios.** ATC no cobra por usuarios del panel en ningún plan. En PlayCrew el Starter trae 1 usuario y el Pro 3; ilimitados desde Enterprise.
-
-Más detalle en [software para clubes de pádel](/software-para-clubes-de-padel/) y [software para clubes de tenis](/software-para-clubes-de-tenis/).
-
-## Prueba y soporte
-
-ATC da 30 días de prueba, con capacitación virtual y soporte técnico incluidos en ese período. PlayCrew da 14 días sin tarjeta, con soporte en Argentina incluido en todos los planes.
+ATC lista cobros por Mercado Pago, y en sus preguntas frecuentes describe una modalidad de "tarjeta en garantía": el jugador carga una tarjeta al reservar y, si no cumple la política de cancelación o no va, se le debita la seña.
 
 ## Cuándo elegir cada uno
 
 **Elegí Alquila Tu Cancha si:**
 
 - Tus jugadores ya reservan por la app de ATC y no querés cambiarles el hábito.
-- Querés filmación de partidos integrada.
-- Necesitás muchos usuarios en el panel desde el plan más chico.
-- Preferís 30 días de prueba con capacitación.
+- Querés una implementación acompañada con demo y reunión de configuración.
+- Te sirve el streaming de partidos con Beelup.
 
 **Elegí PlayCrew si:**
 
-- Querés pagar en pesos, sin comisión por reserva y con la seña en tu cuenta.
-- Organizás torneos y querés ranking ELO y cuadros automáticos.
-- Das clases y necesitás la agenda de profesores dentro del mismo sistema.
-- Te sirve un agente de IA que atienda el club las 24 horas.
+- Querés empezar sin pagar y sin tarjeta, con un plan Gratis que no vence.
+- Preferís sumar torneos, clases o el asistente de WhatsApp de a uno, cuando los necesites.
+- Querés que las señas que te transfieren a Mercado Pago se acrediten solas en la reserva (detección de transferencias).
 
 ## Cómo pasar de Alquila Tu Cancha a PlayCrew
 
-Cargás tus canchas, tus franjas con precio normal y precio pico y tus turnos fijos, importás tus clientes y activás las señas con tu cuenta de MercadoPago. Tu página pública de reservas queda lista para compartir. Durante los 14 días de prueba podés operar los dos sistemas en paralelo y comparar cuántas reservas entran por cada uno.
+Creás la cuenta del club, cargás tus canchas, tus franjas con precio normal y precio pico y tus turnos fijos, y conectás tu cuenta de Mercado Pago. Si venís de otra plataforma, te ayudamos a migrar clientes y reservas sin costo. Como el plan Gratis no vence, podés usar los dos sistemas en paralelo y comparar cuántas reservas entran por cada uno. Más detalle en [software para clubes de pádel](/software-para-clubes-de-padel/).
 
-**[Probá PlayCrew 14 días gratis](https://playcrew.com.ar/register-club)** — sin tarjeta y sin comisión por reserva.
+**[Creá la cuenta de tu club gratis](/register)**, sin tarjeta.
