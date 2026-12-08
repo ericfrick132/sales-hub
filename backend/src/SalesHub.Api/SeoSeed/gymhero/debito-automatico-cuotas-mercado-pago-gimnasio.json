@@ -1,0 +1,40 @@
+{
+  "siteKey": "gymhero",
+  "slug": "debito-automatico-cuotas-mercado-pago-gimnasio",
+  "title": "Débito automático de cuotas del gimnasio con Mercado Pago",
+  "metaDescription": "Cómo funciona el débito automático de cuotas con Mercado Pago en un gimnasio: adhesión, comisiones, cobros rechazados, bajas y cómo sumar socios.",
+  "targetKeyword": "débito automático cuotas gimnasio mercado pago",
+  "contentType": "Guide",
+  "publishedAt": "2026-12-08",
+  "faq": [
+    {
+      "question": "¿Cómo funciona el débito automático de la cuota del gimnasio con Mercado Pago?",
+      "answer": "El gimnasio conecta su cuenta de Mercado Pago, el socio carga su tarjeta una vez desde su app y Mercado Pago cobra la cuota en cada período. En GymHero la plata va directo a la cuenta de Mercado Pago del gimnasio, el pago se registra solo y el vencimiento del socio avanza."
+    },
+    {
+      "question": "¿Cuánto cobra Mercado Pago por cada cuota?",
+      "answer": "Depende de tu cuenta de Mercado Pago y del medio de pago que use el socio, así que revisalo en tu cuenta antes de fijar el precio de la cuota. Esa comisión es de Mercado Pago; los planes pagos de GymHero no suman comisión ni costo por socio."
+    },
+    {
+      "question": "¿Qué pasa si la tarjeta del socio rechaza el cobro?",
+      "answer": "Si el cobro no sale, no hay pago para registrar y el socio queda con la cuota vencida. Conviene revisar una vez por semana a los adheridos que tienen la cuota vencida, avisarles, mandarles un link de pago para ese período y pedirles que el débito quede asociado a una tarjeta vigente."
+    },
+    {
+      "question": "¿Qué hago cuando un socio quiere dejar el débito automático?",
+      "answer": "Tenelo previsto en el reglamento: con cuánta anticipación tiene que avisar para que no se le cobre el período siguiente. Cuando avisa, verificá que la baja quede hecha antes de la próxima fecha de cobro."
+    },
+    {
+      "question": "¿El débito automático está en el plan Gratis de GymHero?",
+      "answer": "No. El débito automático está en los planes pagos, desde Starter a ARS 50.000 por mes. En el plan Gratis, hasta 30 socios activos, GymHero cobra una comisión del 5 % solo sobre las cuotas cobradas online por Mercado Pago; el efectivo y las transferencias no pagan comisión."
+    },
+    {
+      "question": "¿Tengo que pasar a todos los socios a débito automático?",
+      "answer": "No. Hay socios sin tarjeta o que prefieren no usarla. Ofrecé el débito en la inscripción y a los socios actuales, y dejá el pago con tarjeta una vez, el link de pago, la transferencia y el efectivo para el resto."
+    },
+    {
+      "question": "¿La plata de las cuotas pasa por GymHero?",
+      "answer": "No. Conectás tu propia cuenta de Mercado Pago y las cuotas van directo ahí."
+    }
+  ],
+  "jsonLd": "{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"Article\",\"headline\":\"Débito automático de cuotas del gimnasio con Mercado Pago\",\"description\":\"Cómo funciona el débito automático de cuotas con Mercado Pago en un gimnasio: adhesión, comisiones, cobros rechazados, bajas y cómo sumar socios.\",\"datePublished\":\"2026-12-08\",\"dateModified\":\"2026-12-08\",\"inLanguage\":\"es-AR\",\"author\":{\"@type\":\"Organization\",\"name\":\"GymHero\",\"url\":\"https://gymhero.fitness\"},\"publisher\":{\"@type\":\"Organization\",\"name\":\"GymHero\",\"url\":\"https://gymhero.fitness\"},\"mainEntityOfPage\":\"https://gymhero.fitness/blog/debito-automatico-cuotas-mercado-pago-gimnasio/\"},{\"@type\":\"BreadcrumbList\",\"itemListElement\":[{\"@type\":\"ListItem\",\"position\":1,\"name\":\"Inicio\",\"item\":\"https://gymhero.fitness/\"},{\"@type\":\"ListItem\",\"position\":2,\"name\":\"Blog\",\"item\":\"https://gymhero.fitness/blog/\"},{\"@type\":\"ListItem\",\"position\":3,\"name\":\"Débito automático de cuotas del gimnasio con Mercado Pago\",\"item\":\"https://gymhero.fitness/blog/debito-automatico-cuotas-mercado-pago-gimnasio/\"}]},{\"@type\":\"FAQPage\",\"mainEntity\":[{\"@type\":\"Question\",\"name\":\"¿Cómo funciona el débito automático de la cuota del gimnasio con Mercado Pago?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"El gimnasio conecta su cuenta de Mercado Pago, el socio carga su tarjeta una vez desde su app y Mercado Pago cobra la cuota en cada período. En GymHero la plata va directo a la cuenta de Mercado Pago del gimnasio, el pago se registra solo y el vencimiento del socio avanza.\"}},{\"@type\":\"Question\",\"name\":\"¿Cuánto cobra Mercado Pago por cada cuota?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Depende de tu cuenta de Mercado Pago y del medio de pago que use el socio, así que revisalo en tu cuenta antes de fijar el precio de la cuota. Esa comisión es de Mercado Pago; los planes pagos de GymHero no suman comisión ni costo por socio.\"}},{\"@type\":\"Question\",\"name\":\"¿Qué pasa si la tarjeta del socio rechaza el cobro?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Si el cobro no sale, no hay pago para registrar y el socio queda con la cuota vencida. Conviene revisar una vez por semana a los adheridos que tienen la cuota vencida, avisarles, mandarles un link de pago para ese período y pedirles que el débito quede asociado a una tarjeta vigente.\"}},{\"@type\":\"Question\",\"name\":\"¿Qué hago cuando un socio quiere dejar el débito automático?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Tenelo previsto en el reglamento: con cuánta anticipación tiene que avisar para que no se le cobre el período siguiente. Cuando avisa, verificá que la baja quede hecha antes de la próxima fecha de cobro.\"}},{\"@type\":\"Question\",\"name\":\"¿El débito automático está en el plan Gratis de GymHero?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"No. El débito automático está en los planes pagos, desde Starter a ARS 50.000 por mes. En el plan Gratis, hasta 30 socios activos, GymHero cobra una comisión del 5 % solo sobre las cuotas cobradas online por Mercado Pago; el efectivo y las transferencias no pagan comisión.\"}},{\"@type\":\"Question\",\"name\":\"¿Tengo que pasar a todos los socios a débito automático?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"No. Hay socios sin tarjeta o que prefieren no usarla. Ofrecé el débito en la inscripción y a los socios actuales, y dejá el pago con tarjeta una vez, el link de pago, la transferencia y el efectivo para el resto.\"}},{\"@type\":\"Question\",\"name\":\"¿La plata de las cuotas pasa por GymHero?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"No. Conectás tu propia cuenta de Mercado Pago y las cuotas van directo ahí.\"}}]}]}"
+}
