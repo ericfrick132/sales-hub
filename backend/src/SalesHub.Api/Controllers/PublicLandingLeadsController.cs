@@ -127,7 +127,10 @@ public class PublicLandingLeadsController : ControllerBase
         {
             var seller = await _db.Leads.Where(l => l.Id == result.LeadId)
                 .Select(l => l.Seller != null ? l.Seller.DisplayName : null).FirstOrDefaultAsync(ct);
-            var origen = (req.Page ?? string.Empty).Contains("#salida") ? "popup de salida" : "sección de precios";
+            var page = req.Page ?? string.Empty;
+            var origen = page.Contains("#llamar-ahora") ? "\"Quiero hablar ahora\" de la agenda de demo: está esperando el llamado"
+                : page.Contains("#sin-horario") ? "agenda de demo, sin elegir horario"
+                : page.Contains("#salida") ? "popup de salida" : "sección de precios";
             var alert = new StringBuilder($"📞 LLAMAR YA — {productKey}: {name ?? "sin nombre"} · +{phone}");
             if (!string.IsNullOrWhiteSpace(email)) alert.Append($" · {email}");
             alert.Append($"\nPidió que lo llamen desde la web ({origen}{(string.IsNullOrWhiteSpace(req.Page) ? "" : ", " + Clip(req.Page, 80))}).");

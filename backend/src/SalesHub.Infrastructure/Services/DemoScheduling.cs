@@ -45,6 +45,17 @@ public static class DemoScheduling
     }
 
     /// <summary>
+    /// Si ahora es día hábil y está dentro de la franja de la config (hora AR): hay alguien para llamar
+    /// ya a quien lo pide desde la web ("Quiero hablar ahora" de /agendar-demo).
+    /// </summary>
+    public static bool IsOpen(DateTimeOffset now, Core.Domain.Entities.GoogleCalendarSettings cfg)
+    {
+        var local = Local(now);
+        if (DaySlots(local.Date, cfg).Count == 0) return false;
+        return local.Hour >= cfg.StartHour && local.Hour < cfg.EndHour;
+    }
+
+    /// <summary>
     /// Horarios posibles de hoy y los días siguientes (por defecto hoy y mañana; días hábiles, franja y
     /// duración de la config) que no pisan ningún ocupado del calendario y arrancan con el margen mínimo
     /// desde ahora.
