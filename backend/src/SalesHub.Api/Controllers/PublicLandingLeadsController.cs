@@ -128,10 +128,12 @@ public class PublicLandingLeadsController : ControllerBase
             var seller = await _db.Leads.Where(l => l.Id == result.LeadId)
                 .Select(l => l.Seller != null ? l.Seller.DisplayName : null).FirstOrDefaultAsync(ct);
             var page = req.Page ?? string.Empty;
+            var later = page.Contains("#llamar-luego");
             var origen = page.Contains("#llamar-ahora") ? "\"Quiero hablar ahora\" de la agenda de demo: está esperando el llamado"
+                : later ? "\"Que me llame un representante\" de la agenda de demo, fuera de horario: se le prometió el llamado a primera hora"
                 : page.Contains("#sin-horario") ? "agenda de demo, sin elegir horario"
                 : page.Contains("#salida") ? "popup de salida" : "sección de precios";
-            var alert = new StringBuilder($"📞 LLAMAR YA — {productKey}: {name ?? "sin nombre"} · +{phone}");
+            var alert = new StringBuilder($"📞 {(later ? "LLAMAR A PRIMERA HORA" : "LLAMAR YA")} — {productKey}: {name ?? "sin nombre"} · +{phone}");
             if (!string.IsNullOrWhiteSpace(email)) alert.Append($" · {email}");
             alert.Append($"\nPidió que lo llamen desde la web ({origen}{(string.IsNullOrWhiteSpace(req.Page) ? "" : ", " + Clip(req.Page, 80))}).");
             if (Clip(req.Business, 80) is { } neg) alert.Append($"\nNegocio: {neg}.");

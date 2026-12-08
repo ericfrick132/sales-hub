@@ -83,7 +83,8 @@ public class PublicDemoBookingController : ControllerBase
     /// <param name="Grid">Todos los horarios futuros de la semana, se ofrezcan o no.</param>
     /// <param name="Offered">Los que se pueden reservar ahora.</param>
     /// <param name="CallNow">Es horario de atención: la web ofrece "Quiero hablar ahora" (te llamamos en minutos).</param>
-    private sealed record Agenda(bool Google, List<DateTimeOffset> Grid, HashSet<DateTimeOffset> Offered, bool CallNow);
+    /// <param name="CallNext">Fuera de horario, cuándo se lo llama ("mañana a primera hora"); null con la atención abierta.</param>
+    private sealed record Agenda(bool Google, List<DateTimeOffset> Grid, HashSet<DateTimeOffset> Offered, bool CallNow, string? CallNext);
 
     // La agenda se arma como mucho una vez por minuto, aunque entren muchas visitas. Value null = el
     // último intento no pudo leer el calendario (también se recuerda, para no insistirle a Google).
@@ -166,7 +167,8 @@ public class PublicDemoBookingController : ControllerBase
     /// <summary>
     /// Horarios de los próximos días, agrupados por día (hora de Argentina). Cada horario dice si se puede
     /// reservar (<c>busy=false</c>) o no. <c>invite</c>: al reservar le llega la invitación al mail.
-    /// <c>callNow</c>: es horario de atención y la web puede ofrecer que lo llamen ya.
+    /// <c>callNow</c>: es horario de atención y la web puede ofrecer que lo llamen ya. <c>callNext</c>: fuera de
+    /// horario, cuándo se lo llama ("mañana a primera hora").
     /// </summary>
     [HttpGet("slots")]
     [EnableRateLimiting(LandingCors.SlotsRateLimitPolicy)]
@@ -182,6 +184,7 @@ public class PublicDemoBookingController : ControllerBase
             available = agenda is not null && agenda.Offered.Any(s => s > now),
             invite = agenda?.Google ?? false,
             callNow = agenda?.CallNow ?? false,
+            callNext = agenda?.CallNext,
             days,
         });
     }
@@ -394,7 +397,8 @@ public class PublicDemoBookingController : ControllerBase
             grid.AddRange(day.Where(s => s >= earliest));
         }
         var offered = free.Where(s => !held.Contains(s)).ToHashSet();
-        return new Agenda(google, grid, offered, DemoScheduling.IsOpen(now, cfg));
+        var open = DemoScheduling.IsOpen(now, cfg);
+        return new Agenda(google, grid, offered, open, open ? null : DemoScheduling.NextOpenLabel(now, cfg));
     }
 
     private static List<object> ToDays(Agenda agenda, DateTimeOffset now)

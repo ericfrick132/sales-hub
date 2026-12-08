@@ -56,6 +56,27 @@ public static class DemoScheduling
     }
 
     /// <summary>
+    /// Fuera de horario, cuándo se llama a quien lo pide desde la web: "hoy desde las 10", "mañana a
+    /// primera hora", "el lunes a primera hora". Lo que promete la web; no se usa con la atención abierta.
+    /// </summary>
+    public static string NextOpenLabel(DateTimeOffset now, Core.Domain.Entities.GoogleCalendarSettings cfg)
+    {
+        var local = Local(now);
+        for (var i = 0; i < 8; i++)
+        {
+            var day = local.Date.AddDays(i);
+            if (DaySlots(day, cfg).Count == 0) continue;
+            if (i == 0)
+            {
+                if (local.Hour < cfg.StartHour) return $"hoy desde las {cfg.StartHour}";
+                continue; // hoy ya cerró
+            }
+            return i == 1 ? "mañana a primera hora" : $"el {DaysWritten[(int)day.DayOfWeek]} a primera hora";
+        }
+        return "apenas abramos";
+    }
+
+    /// <summary>
     /// Horarios posibles de hoy y los días siguientes (por defecto hoy y mañana; días hábiles, franja y
     /// duración de la config) que no pisan ningún ocupado del calendario y arrancan con el margen mínimo
     /// desde ahora.
