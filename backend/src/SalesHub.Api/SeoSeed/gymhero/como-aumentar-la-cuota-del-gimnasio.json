@@ -1,0 +1,40 @@
+{
+  "siteKey": "gymhero",
+  "slug": "como-aumentar-la-cuota-del-gimnasio",
+  "title": "Cómo aumentar la cuota del gimnasio sin perder socios",
+  "metaDescription": "Cómo aumentar la cuota del gimnasio: cada cuánto actualizar, con cuánta anticipación avisar, un mensaje para copiar y qué hacer con el débito automático.",
+  "targetKeyword": "aumento de cuota gimnasio",
+  "contentType": "Guide",
+  "publishedAt": "2026-12-09",
+  "faq": [
+    {
+      "question": "¿Cada cuánto conviene aumentar la cuota del gimnasio?",
+      "answer": "Depende de cómo se mueven tus costos y de cuánto trabajo te lleva comunicar cada aumento. Con inflación alta, ajustes más chicos y frecuentes, por ejemplo cada dos o tres meses, se sienten menos que un aumento grande una vez por año. Lo importante es fijar un calendario y anunciarlo, para que el socio sepa en qué meses se revisa la cuota."
+    },
+    {
+      "question": "¿Con cuánta anticipación hay que avisar un aumento de cuota?",
+      "answer": "Con tiempo para que el socio lo lea, pregunte y decida antes de pagar el primer período con el precio nuevo. Como referencia, entre dos y cuatro semanas antes. El precio nuevo se aplica desde un período futuro, nunca sobre uno que ya empezó ni sobre una cuota ya pagada."
+    },
+    {
+      "question": "¿Cómo avisar un aumento de cuota a los socios?",
+      "answer": "Con un mensaje a cada socio, un cartel en recepción y, si tenés, una publicación en redes. El aviso tiene que decir el monto nuevo de cada plan, desde qué fecha se aplica, una línea de por qué, qué opciones tiene el socio y a quién preguntar. Antes de mandarlo, contale al equipo para que todos respondan lo mismo."
+    },
+    {
+      "question": "¿Qué pasa con los socios que pagan con débito automático cuando aumenta la cuota?",
+      "answer": "Tienen que enterarse antes del primer cobro con el monto nuevo, porque no pasan por recepción ni ven el precio al pagar. En Mercado Pago el débito se cobra por el monto con el que el socio se adhirió: antes de anunciarlo, confirmá cómo lo actualiza tu sistema y, si no lo hace solo, pedile al socio que vuelva a adherirse con la cuota nueva. Después del aumento, revisá los cobros rechazados."
+    },
+    {
+      "question": "¿Conviene ofrecer un plan anual o trimestral para evitar el aumento?",
+      "answer": "Puede servir: el socio se protege del próximo ajuste y vos cobrás por adelantado. Hacé la cuenta antes, porque con inflación alta un precio congelado pierde valor con los meses. Poné una fecha límite para la oferta y dejá escrito en el reglamento qué pasa si el socio deja de venir."
+    },
+    {
+      "question": "¿Hay que mantenerles el precio a los socios más antiguos?",
+      "answer": "Es una decisión comercial tuya y puede ser buena. Si lo hacés, escribí la regla y aplicala a todos los que cumplan la condición. Lo que genera reclamos son las excepciones caso por caso."
+    },
+    {
+      "question": "¿Cómo ayuda GymHero cuando aumentás la cuota?",
+      "answer": "Desde el panel mandás un aviso a todos los socios, y cada socio ve su cuota y su vencimiento en la app. La pantalla Próximos vencimientos tiene un botón para mandar el recordatorio por WhatsApp, y la cuota se cobra con el Mercado Pago del gimnasio, con débito automático en los planes pagos. Hay un plan Gratis hasta 30 socios activos y planes pagos desde ARS 50.000 por mes."
+    }
+  ],
+  "jsonLd": "{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"Article\",\"headline\":\"Cómo aumentar la cuota del gimnasio sin perder socios\",\"description\":\"Cómo aumentar la cuota del gimnasio: cada cuánto actualizar, con cuánta anticipación avisar, un mensaje para copiar y qué hacer con el débito automático.\",\"datePublished\":\"2026-12-09\",\"dateModified\":\"2026-12-09\",\"inLanguage\":\"es-AR\",\"author\":{\"@type\":\"Organization\",\"name\":\"GymHero\",\"url\":\"https://gymhero.fitness\"},\"publisher\":{\"@type\":\"Organization\",\"name\":\"GymHero\",\"url\":\"https://gymhero.fitness\"},\"mainEntityOfPage\":\"https://gymhero.fitness/blog/como-aumentar-la-cuota-del-gimnasio/\"},{\"@type\":\"BreadcrumbList\",\"itemListElement\":[{\"@type\":\"ListItem\",\"position\":1,\"name\":\"Inicio\",\"item\":\"https://gymhero.fitness/\"},{\"@type\":\"ListItem\",\"position\":2,\"name\":\"Blog\",\"item\":\"https://gymhero.fitness/blog/\"},{\"@type\":\"ListItem\",\"position\":3,\"name\":\"Cómo aumentar la cuota del gimnasio sin perder socios\",\"item\":\"https://gymhero.fitness/blog/como-aumentar-la-cuota-del-gimnasio/\"}]},{\"@type\":\"FAQPage\",\"mainEntity\":[{\"@type\":\"Question\",\"name\":\"¿Cada cuánto conviene aumentar la cuota del gimnasio?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Depende de cómo se mueven tus costos y de cuánto trabajo te lleva comunicar cada aumento. Con inflación alta, ajustes más chicos y frecuentes, por ejemplo cada dos o tres meses, se sienten menos que un aumento grande una vez por año. Lo importante es fijar un calendario y anunciarlo, para que el socio sepa en qué meses se revisa la cuota.\"}},{\"@type\":\"Question\",\"name\":\"¿Con cuánta anticipación hay que avisar un aumento de cuota?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Con tiempo para que el socio lo lea, pregunte y decida antes de pagar el primer período con el precio nuevo. Como referencia, entre dos y cuatro semanas antes. El precio nuevo se aplica desde un período futuro, nunca sobre uno que ya empezó ni sobre una cuota ya pagada.\"}},{\"@type\":\"Question\",\"name\":\"¿Cómo avisar un aumento de cuota a los socios?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Con un mensaje a cada socio, un cartel en recepción y, si tenés, una publicación en redes. El aviso tiene que decir el monto nuevo de cada plan, desde qué fecha se aplica, una línea de por qué, qué opciones tiene el socio y a quién preguntar. Antes de mandarlo, contale al equipo para que todos respondan lo mismo.\"}},{\"@type\":\"Question\",\"name\":\"¿Qué pasa con los socios que pagan con débito automático cuando aumenta la cuota?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Tienen que enterarse antes del primer cobro con el monto nuevo, porque no pasan por recepción ni ven el precio al pagar. En Mercado Pago el débito se cobra por el monto con el que el socio se adhirió: antes de anunciarlo, confirmá cómo lo actualiza tu sistema y, si no lo hace solo, pedile al socio que vuelva a adherirse con la cuota nueva. Después del aumento, revisá los cobros rechazados.\"}},{\"@type\":\"Question\",\"name\":\"¿Conviene ofrecer un plan anual o trimestral para evitar el aumento?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Puede servir: el socio se protege del próximo ajuste y vos cobrás por adelantado. Hacé la cuenta antes, porque con inflación alta un precio congelado pierde valor con los meses. Poné una fecha límite para la oferta y dejá escrito en el reglamento qué pasa si el socio deja de venir.\"}},{\"@type\":\"Question\",\"name\":\"¿Hay que mantenerles el precio a los socios más antiguos?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Es una decisión comercial tuya y puede ser buena. Si lo hacés, escribí la regla y aplicala a todos los que cumplan la condición. Lo que genera reclamos son las excepciones caso por caso.\"}},{\"@type\":\"Question\",\"name\":\"¿Cómo ayuda GymHero cuando aumentás la cuota?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Desde el panel mandás un aviso a todos los socios, y cada socio ve su cuota y su vencimiento en la app. La pantalla Próximos vencimientos tiene un botón para mandar el recordatorio por WhatsApp, y la cuota se cobra con el Mercado Pago del gimnasio, con débito automático en los planes pagos. Hay un plan Gratis hasta 30 socios activos y planes pagos desde ARS 50.000 por mes.\"}}]}]}"
+}

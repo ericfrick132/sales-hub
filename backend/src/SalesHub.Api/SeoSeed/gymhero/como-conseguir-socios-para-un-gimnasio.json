@@ -1,0 +1,40 @@
+{
+  "siteKey": "gymhero",
+  "slug": "como-conseguir-socios-para-un-gimnasio",
+  "title": "Cómo conseguir socios para tu gimnasio",
+  "metaDescription": "Cómo conseguir socios para tu gimnasio con acciones de barrio: perfil de Google, clase de prueba con link, referidos, ex socios, Instagram y alianzas.",
+  "targetKeyword": "cómo conseguir socios para un gimnasio",
+  "contentType": "Guide",
+  "publishedAt": "2026-12-09",
+  "faq": [
+    {
+      "question": "¿Cómo conseguir socios para un gimnasio sin gastar en publicidad?",
+      "answer": "Con acciones de barrio: un perfil de Google completo y con fotos reales, una clase de prueba a la que se anoten desde un link, referidos de tus socios actuales, mensajes a ex socios, Instagram con contenido real y alianzas con comercios cercanos. Antes, asegurate de que el precio y los horarios estén a la vista y de que alguien responda las consultas el mismo día."
+    },
+    {
+      "question": "¿Conviene ofrecer una clase de prueba?",
+      "answer": "Ayuda a que se anime la gente que no sabe si le va a gustar o si va a poder seguir el ritmo. Para que funcione, que se anote desde un link sin formularios largos, que reciba una confirmación y un recordatorio, que alguien la reciba en la puerta y que al terminar le cuentes los planes."
+    },
+    {
+      "question": "¿Cómo pedirles a los socios que traigan a un amigo?",
+      "answer": "De forma concreta y en un buen momento, por ejemplo cuando cumplen un objetivo o después de una buena clase. Dales el link de la clase de prueba para invitar y, si querés, un beneficio simple para los dos. Anotá quién trajo a quién para cumplirlo y saber si funciona."
+    },
+    {
+      "question": "¿Sirve escribirles a los ex socios?",
+      "answer": "Sí: ya conocen el gimnasio, y muchas bajas son por motivos que cambian con el tiempo, como el horario o una lesión. Escribiles de a uno, sin reproches y con una razón concreta para volver, como un horario o una clase nueva."
+    },
+    {
+      "question": "¿Qué publicar en el Instagram de un gimnasio?",
+      "answer": "Contenido real: clases con la gente que viene, los profes, el lugar en hora pico y en hora tranquila, y respuestas a las dudas de quien nunca entrenó. Dejá en destacadas los horarios, los precios, cómo llegar y el link para la clase de prueba, pedí permiso antes de publicar a un socio y respondé rápido los mensajes."
+    },
+    {
+      "question": "¿Cómo sé qué acción me trae más socios?",
+      "answer": "Preguntá \"¿cómo nos conociste?\" en cada inscripción y anotalo. Para las alianzas podés usar un código, y para los referidos, anotar quién trajo a quién. Una vez por mes mirá de dónde vinieron los socios nuevos y dedicale más tiempo a lo que funciona."
+    },
+    {
+      "question": "¿Cómo ayuda GymHero a sumar socios?",
+      "answer": "Tiene un link de inscripción para que los socios nuevos se anoten solos y una clase de prueba a la que se anotan desde un link. El socio usa la app para iPhone y Android, o la versión web, para ver su cuota, pagar y reservar clases, y la cuota se cobra con el Mercado Pago del gimnasio. El plan Gratis es para siempre, sin tarjeta, hasta 30 socios activos, y los planes pagos arrancan en ARS 50.000 por mes."
+    }
+  ],
+  "jsonLd": "{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"Article\",\"headline\":\"Cómo conseguir socios para tu gimnasio\",\"description\":\"Cómo conseguir socios para tu gimnasio con acciones de barrio: perfil de Google, clase de prueba con link, referidos, ex socios, Instagram y alianzas.\",\"datePublished\":\"2026-12-09\",\"dateModified\":\"2026-12-09\",\"inLanguage\":\"es-AR\",\"author\":{\"@type\":\"Organization\",\"name\":\"GymHero\",\"url\":\"https://gymhero.fitness\"},\"publisher\":{\"@type\":\"Organization\",\"name\":\"GymHero\",\"url\":\"https://gymhero.fitness\"},\"mainEntityOfPage\":\"https://gymhero.fitness/blog/como-conseguir-socios-para-un-gimnasio/\"},{\"@type\":\"BreadcrumbList\",\"itemListElement\":[{\"@type\":\"ListItem\",\"position\":1,\"name\":\"Inicio\",\"item\":\"https://gymhero.fitness/\"},{\"@type\":\"ListItem\",\"position\":2,\"name\":\"Blog\",\"item\":\"https://gymhero.fitness/blog/\"},{\"@type\":\"ListItem\",\"position\":3,\"name\":\"Cómo conseguir socios para tu gimnasio\",\"item\":\"https://gymhero.fitness/blog/como-conseguir-socios-para-un-gimnasio/\"}]},{\"@type\":\"FAQPage\",\"mainEntity\":[{\"@type\":\"Question\",\"name\":\"¿Cómo conseguir socios para un gimnasio sin gastar en publicidad?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Con acciones de barrio: un perfil de Google completo y con fotos reales, una clase de prueba a la que se anoten desde un link, referidos de tus socios actuales, mensajes a ex socios, Instagram con contenido real y alianzas con comercios cercanos. Antes, asegurate de que el precio y los horarios estén a la vista y de que alguien responda las consultas el mismo día.\"}},{\"@type\":\"Question\",\"name\":\"¿Conviene ofrecer una clase de prueba?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Ayuda a que se anime la gente que no sabe si le va a gustar o si va a poder seguir el ritmo. Para que funcione, que se anote desde un link sin formularios largos, que reciba una confirmación y un recordatorio, que alguien la reciba en la puerta y que al terminar le cuentes los planes.\"}},{\"@type\":\"Question\",\"name\":\"¿Cómo pedirles a los socios que traigan a un amigo?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"De forma concreta y en un buen momento, por ejemplo cuando cumplen un objetivo o después de una buena clase. Dales el link de la clase de prueba para invitar y, si querés, un beneficio simple para los dos. Anotá quién trajo a quién para cumplirlo y saber si funciona.\"}},{\"@type\":\"Question\",\"name\":\"¿Sirve escribirles a los ex socios?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Sí: ya conocen el gimnasio, y muchas bajas son por motivos que cambian con el tiempo, como el horario o una lesión. Escribiles de a uno, sin reproches y con una razón concreta para volver, como un horario o una clase nueva.\"}},{\"@type\":\"Question\",\"name\":\"¿Qué publicar en el Instagram de un gimnasio?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Contenido real: clases con la gente que viene, los profes, el lugar en hora pico y en hora tranquila, y respuestas a las dudas de quien nunca entrenó. Dejá en destacadas los horarios, los precios, cómo llegar y el link para la clase de prueba, pedí permiso antes de publicar a un socio y respondé rápido los mensajes.\"}},{\"@type\":\"Question\",\"name\":\"¿Cómo sé qué acción me trae más socios?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Preguntá \\\"¿cómo nos conociste?\\\" en cada inscripción y anotalo. Para las alianzas podés usar un código, y para los referidos, anotar quién trajo a quién. Una vez por mes mirá de dónde vinieron los socios nuevos y dedicale más tiempo a lo que funciona.\"}},{\"@type\":\"Question\",\"name\":\"¿Cómo ayuda GymHero a sumar socios?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Tiene un link de inscripción para que los socios nuevos se anoten solos y una clase de prueba a la que se anotan desde un link. El socio usa la app para iPhone y Android, o la versión web, para ver su cuota, pagar y reservar clases, y la cuota se cobra con el Mercado Pago del gimnasio. El plan Gratis es para siempre, sin tarjeta, hasta 30 socios activos, y los planes pagos arrancan en ARS 50.000 por mes.\"}}]}]}"
+}

@@ -1,0 +1,40 @@
+{
+  "siteKey": "gymhero",
+  "slug": "como-retener-socios-en-un-gimnasio",
+  "title": "Cómo retener socios en el gimnasio: señales de baja",
+  "metaDescription": "Retención de socios en el gimnasio: señales de baja como la caída de asistencia y la cuota vencida, los primeros 30 días y una rutina semanal de contacto.",
+  "targetKeyword": "retención de socios gimnasio",
+  "contentType": "Guide",
+  "publishedAt": "2026-12-09",
+  "faq": [
+    {
+      "question": "¿Cuáles son las señales de que un socio se va a dar de baja?",
+      "answer": "Las dos que más avisan son la caída de asistencia, comparando al socio consigo mismo, y la cuota vencida en alguien que además dejó de venir. También conviene mirar si cancela reservas seguido, si se lesionó, si se fue su compañero de entrenamiento o si pregunta por pausar o por un plan más barato."
+    },
+    {
+      "question": "¿Cada cuánto hay que revisar quién dejó de venir?",
+      "answer": "Una vez por semana, con un día fijo y un responsable. Armá la lista de socios activos que no vienen hace dos semanas, de los que tienen la cuota vencida y tampoco vienen, y de los socios nuevos del mes, y contactalos esa misma semana."
+    },
+    {
+      "question": "¿Qué le digo a un socio que dejó de venir?",
+      "answer": "Un mensaje corto para preguntar cómo está, no para cobrar. Que le ofrezca otro horario o adaptar el entrenamiento y lo invite a volver. Si tiene un profe de referencia, que le escriba él."
+    },
+    {
+      "question": "¿Por qué son tan importantes los primeros 30 días de un socio nuevo?",
+      "answer": "Porque el hábito todavía no está armado: un socio que no conoce a nadie, no sabe qué hacer en la sala y no tiene horario fijo se corta fácil. Ayuda darle una bienvenida, un horario fijo desde el primer día y una rutina clara, y contactarlo al final de la primera semana, a mitad de mes y antes del primer vencimiento."
+    },
+    {
+      "question": "¿Las clases con cupo ayudan a retener socios?",
+      "answer": "Ayudan, porque un lugar reservado es un compromiso concreto y, si el socio falta, se nota. Los horarios fijos arman grupos que se conocen, y con reglas de reserva y cancelación claras y la asistencia tomada en cada clase, el profe es el primero en notar quién falta."
+    },
+    {
+      "question": "¿Cómo fidelizar socios sin hacer descuentos?",
+      "answer": "Con cosas simples: saludarlos por el nombre, que vean progreso con una rutina que alguien revisa, que tengan un grupo y un horario que les sirvan, que pagar no les genere fricción y que los cambios de precio se avisen con tiempo."
+    },
+    {
+      "question": "¿Cómo ayuda GymHero a retener socios?",
+      "answer": "Muestra en recepción, con un semáforo, si el socio está al día; tiene una pantalla de Próximos vencimientos con un botón para mandar el recordatorio por WhatsApp, y registra reservas y asistencia por clase, con cupo por horario y socios fijos. El socio ve su cuota y su vencimiento, reserva desde la app y, con Coaching Pro, ve su rutina. Hay un plan Gratis hasta 30 socios activos y planes pagos desde ARS 50.000 por mes."
+    }
+  ],
+  "jsonLd": "{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"Article\",\"headline\":\"Cómo retener socios en el gimnasio: señales de baja\",\"description\":\"Retención de socios en el gimnasio: señales de baja como la caída de asistencia y la cuota vencida, los primeros 30 días y una rutina semanal de contacto.\",\"datePublished\":\"2026-12-09\",\"dateModified\":\"2026-12-09\",\"inLanguage\":\"es-AR\",\"author\":{\"@type\":\"Organization\",\"name\":\"GymHero\",\"url\":\"https://gymhero.fitness\"},\"publisher\":{\"@type\":\"Organization\",\"name\":\"GymHero\",\"url\":\"https://gymhero.fitness\"},\"mainEntityOfPage\":\"https://gymhero.fitness/blog/como-retener-socios-en-un-gimnasio/\"},{\"@type\":\"BreadcrumbList\",\"itemListElement\":[{\"@type\":\"ListItem\",\"position\":1,\"name\":\"Inicio\",\"item\":\"https://gymhero.fitness/\"},{\"@type\":\"ListItem\",\"position\":2,\"name\":\"Blog\",\"item\":\"https://gymhero.fitness/blog/\"},{\"@type\":\"ListItem\",\"position\":3,\"name\":\"Cómo retener socios en el gimnasio: señales de baja\",\"item\":\"https://gymhero.fitness/blog/como-retener-socios-en-un-gimnasio/\"}]},{\"@type\":\"FAQPage\",\"mainEntity\":[{\"@type\":\"Question\",\"name\":\"¿Cuáles son las señales de que un socio se va a dar de baja?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Las dos que más avisan son la caída de asistencia, comparando al socio consigo mismo, y la cuota vencida en alguien que además dejó de venir. También conviene mirar si cancela reservas seguido, si se lesionó, si se fue su compañero de entrenamiento o si pregunta por pausar o por un plan más barato.\"}},{\"@type\":\"Question\",\"name\":\"¿Cada cuánto hay que revisar quién dejó de venir?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Una vez por semana, con un día fijo y un responsable. Armá la lista de socios activos que no vienen hace dos semanas, de los que tienen la cuota vencida y tampoco vienen, y de los socios nuevos del mes, y contactalos esa misma semana.\"}},{\"@type\":\"Question\",\"name\":\"¿Qué le digo a un socio que dejó de venir?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Un mensaje corto para preguntar cómo está, no para cobrar. Que le ofrezca otro horario o adaptar el entrenamiento y lo invite a volver. Si tiene un profe de referencia, que le escriba él.\"}},{\"@type\":\"Question\",\"name\":\"¿Por qué son tan importantes los primeros 30 días de un socio nuevo?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Porque el hábito todavía no está armado: un socio que no conoce a nadie, no sabe qué hacer en la sala y no tiene horario fijo se corta fácil. Ayuda darle una bienvenida, un horario fijo desde el primer día y una rutina clara, y contactarlo al final de la primera semana, a mitad de mes y antes del primer vencimiento.\"}},{\"@type\":\"Question\",\"name\":\"¿Las clases con cupo ayudan a retener socios?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Ayudan, porque un lugar reservado es un compromiso concreto y, si el socio falta, se nota. Los horarios fijos arman grupos que se conocen, y con reglas de reserva y cancelación claras y la asistencia tomada en cada clase, el profe es el primero en notar quién falta.\"}},{\"@type\":\"Question\",\"name\":\"¿Cómo fidelizar socios sin hacer descuentos?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Con cosas simples: saludarlos por el nombre, que vean progreso con una rutina que alguien revisa, que tengan un grupo y un horario que les sirvan, que pagar no les genere fricción y que los cambios de precio se avisen con tiempo.\"}},{\"@type\":\"Question\",\"name\":\"¿Cómo ayuda GymHero a retener socios?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Muestra en recepción, con un semáforo, si el socio está al día; tiene una pantalla de Próximos vencimientos con un botón para mandar el recordatorio por WhatsApp, y registra reservas y asistencia por clase, con cupo por horario y socios fijos. El socio ve su cuota y su vencimiento, reserva desde la app y, con Coaching Pro, ve su rutina. Hay un plan Gratis hasta 30 socios activos y planes pagos desde ARS 50.000 por mes.\"}}]}]}"
+}
