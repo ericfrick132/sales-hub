@@ -1,0 +1,32 @@
+{
+  "siteKey": "bunker",
+  "slug": "rpe-y-rir-que-son-y-como-usarlos",
+  "title": "RPE y RIR: qué son y cómo usarlos con tus alumnos",
+  "metaDescription": "Qué es el RPE, qué es el RIR, la tabla que los relaciona y cómo usarlos para prescribir, enseñar y ajustar el entrenamiento de fuerza de tus alumnos.",
+  "targetKeyword": "rpe y rir",
+  "contentType": "Guide",
+  "publishedAt": "2026-12-09",
+  "faq": [
+    {
+      "question": "¿RPE y RIR es lo mismo?",
+      "answer": "En una serie de fuerza son dos formas de decir lo mismo: el RPE puntúa el esfuerzo de 1 a 10 y el RIR cuenta las repeticiones que quedaron en reserva. RPE 8 equivale a RIR 2. El RIR es más concreto para principiantes; el RPE sirve también para puntuar una carrera o una sesión entera."
+    },
+    {
+      "question": "¿Qué significa RIR 2?",
+      "answer": "Que terminaste la serie y podías hacer dos repeticiones más con buena técnica. Equivale a un RPE 8. RIR 0 es llegar al fallo."
+    },
+    {
+      "question": "¿El RPE sirve para alumnos que recién empiezan?",
+      "answer": "Sí, con rangos en vez de números exactos (por ejemplo, dejar dos o tres repeticiones en reserva) y preguntándole en cada serie cuántas más podía hacer. Mientras aprende la técnica de un ejercicio, el foco es la técnica, no el esfuerzo."
+    },
+    {
+      "question": "¿Cómo ajusto la carga con lo que registra el alumno?",
+      "answer": "Comparalo con lo planificado. Si registra más esfuerzo que el planificado con el mismo peso varias sesiones seguidas, mantené o bajá. Si registra menos, subí el peso en saltos chicos. Si el esfuerzo sube semana a semana sin que suba el peso, adelantá la descarga."
+    },
+    {
+      "question": "¿Cómo se usa el RPE en Bunker?",
+      "answer": "En Bunker, app para entrenadores personales, cargás el RPE objetivo en cada serie junto con repeticiones, peso, tempo y descanso. El alumno ve la sesión en la app para iPhone o en el navegador; en la web carga el peso usado y las repeticiones de cada serie, y al cerrar la sesión puntúa su fatiga del 1 al 10. La app es gratis para los alumnos."
+    }
+  ],
+  "jsonLd": "{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"Article\",\"headline\":\"RPE y RIR: qué son y cómo usarlos con tus alumnos\",\"description\":\"Qué es el RPE, qué es el RIR, la tabla que los relaciona y cómo usarlos para prescribir, enseñar y ajustar el entrenamiento de fuerza de tus alumnos.\",\"datePublished\":\"2026-12-09\",\"dateModified\":\"2026-12-09\",\"inLanguage\":\"es-AR\",\"author\":{\"@type\":\"Organization\",\"name\":\"Bunker\",\"url\":\"https://bunker-app.com\"},\"publisher\":{\"@type\":\"Organization\",\"name\":\"Bunker\",\"url\":\"https://bunker-app.com\"},\"mainEntityOfPage\":\"https://bunker-app.com/blog/rpe-y-rir-que-son-y-como-usarlos/\"},{\"@type\":\"BreadcrumbList\",\"itemListElement\":[{\"@type\":\"ListItem\",\"position\":1,\"name\":\"Inicio\",\"item\":\"https://bunker-app.com/\"},{\"@type\":\"ListItem\",\"position\":2,\"name\":\"Blog\",\"item\":\"https://bunker-app.com/blog/\"},{\"@type\":\"ListItem\",\"position\":3,\"name\":\"RPE y RIR: qué son y cómo usarlos con tus alumnos\",\"item\":\"https://bunker-app.com/blog/rpe-y-rir-que-son-y-como-usarlos/\"}]},{\"@type\":\"FAQPage\",\"mainEntity\":[{\"@type\":\"Question\",\"name\":\"¿RPE y RIR es lo mismo?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"En una serie de fuerza son dos formas de decir lo mismo: el RPE puntúa el esfuerzo de 1 a 10 y el RIR cuenta las repeticiones que quedaron en reserva. RPE 8 equivale a RIR 2. El RIR es más concreto para principiantes; el RPE sirve también para puntuar una carrera o una sesión entera.\"}},{\"@type\":\"Question\",\"name\":\"¿Qué significa RIR 2?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Que terminaste la serie y podías hacer dos repeticiones más con buena técnica. Equivale a un RPE 8. RIR 0 es llegar al fallo.\"}},{\"@type\":\"Question\",\"name\":\"¿El RPE sirve para alumnos que recién empiezan?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Sí, con rangos en vez de números exactos (por ejemplo, dejar dos o tres repeticiones en reserva) y preguntándole en cada serie cuántas más podía hacer. Mientras aprende la técnica de un ejercicio, el foco es la técnica, no el esfuerzo.\"}},{\"@type\":\"Question\",\"name\":\"¿Cómo ajusto la carga con lo que registra el alumno?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Comparalo con lo planificado. Si registra más esfuerzo que el planificado con el mismo peso varias sesiones seguidas, mantené o bajá. Si registra menos, subí el peso en saltos chicos. Si el esfuerzo sube semana a semana sin que suba el peso, adelantá la descarga.\"}},{\"@type\":\"Question\",\"name\":\"¿Cómo se usa el RPE en Bunker?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"En Bunker, app para entrenadores personales, cargás el RPE objetivo en cada serie junto con repeticiones, peso, tempo y descanso. El alumno ve la sesión en la app para iPhone o en el navegador; en la web carga el peso usado y las repeticiones de cada serie, y al cerrar la sesión puntúa su fatiga del 1 al 10. La app es gratis para los alumnos.\"}}]}]}"
+}

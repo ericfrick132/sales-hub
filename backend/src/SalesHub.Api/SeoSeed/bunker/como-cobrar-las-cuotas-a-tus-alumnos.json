@@ -1,0 +1,32 @@
+{
+  "siteKey": "bunker",
+  "slug": "como-cobrar-las-cuotas-a-tus-alumnos",
+  "title": "Cómo cobrar y llevar el control de cuotas de tus alumnos",
+  "metaDescription": "Reglas de cobro, planilla de cuotas, mensajes para recordar el pago y cierre de caja: cómo llevar el control de cuotas de tus alumnos si sos entrenador.",
+  "targetKeyword": "control de cuotas de alumnos",
+  "contentType": "Guide",
+  "publishedAt": "2026-12-09",
+  "faq": [
+    {
+      "question": "¿Conviene que todas las cuotas venzan el mismo día?",
+      "answer": "Si tenés muchos alumnos, sí: con una fecha fija para todos (por ejemplo, del 1 al 10) sabés el día 11 quién debe. Al que empieza a mitad de mes le cobrás la parte proporcional del primer mes y después entra en la fecha de todos. Con pocos alumnos, cobrar según la fecha de alta también funciona."
+    },
+    {
+      "question": "¿Qué hago si un alumno se atrasa con la cuota?",
+      "answer": "Aplicá la regla que le diste al empezar: un recordatorio el día del vencimiento, otro al terminar el margen de días que definiste y, si sigue sin pagar, lo que hayas acordado (por ejemplo, pausar el plan). Siempre en privado, con el monto y el medio de pago en el mismo mensaje. Si avisa que no puede, acordá una fecha concreta y anotala."
+    },
+    {
+      "question": "¿Qué es el cierre de caja y cada cuánto hay que hacerlo?",
+      "answer": "Es comparar lo que dice tu registro de cobros con la plata que realmente entró en un período, separado por efectivo, transferencia y Mercado Pago. Para un entrenador alcanza con hacerlo una vez por mes, o una vez por semana si cobrás mucho en efectivo."
+    },
+    {
+      "question": "¿Bunker cobra las cuotas de mis alumnos con Mercado Pago?",
+      "answer": "No. En Bunker, app para entrenadores personales, registrás las cuotas y los pagos (con método, comprobante y fecha) y hacés el cierre de caja exportable a Excel o PDF, pero el cobro lo hacés vos con tus medios. El Mercado Pago de Bunker es para pagar tu suscripción como entrenador. Tampoco factura."
+    },
+    {
+      "question": "¿Cuánto cuesta Bunker?",
+      "answer": "A diciembre de 2026, en pesos argentinos por mes: plan Gratis $0 para siempre hasta 3 atletas y sin tarjeta; Básico $40.000 hasta 10 atletas; Profesional $60.000 hasta 20; y Sin límite $80.000, con atletas sin límite y Agente de IA en WhatsApp. Los atletas usan la app gratis."
+    }
+  ],
+  "jsonLd": "{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"Article\",\"headline\":\"Cómo cobrar y llevar el control de cuotas de tus alumnos\",\"description\":\"Reglas de cobro, planilla de cuotas, mensajes para recordar el pago y cierre de caja: cómo llevar el control de cuotas de tus alumnos si sos entrenador.\",\"datePublished\":\"2026-12-09\",\"dateModified\":\"2026-12-09\",\"inLanguage\":\"es-AR\",\"author\":{\"@type\":\"Organization\",\"name\":\"Bunker\",\"url\":\"https://bunker-app.com\"},\"publisher\":{\"@type\":\"Organization\",\"name\":\"Bunker\",\"url\":\"https://bunker-app.com\"},\"mainEntityOfPage\":\"https://bunker-app.com/blog/como-cobrar-las-cuotas-a-tus-alumnos/\"},{\"@type\":\"BreadcrumbList\",\"itemListElement\":[{\"@type\":\"ListItem\",\"position\":1,\"name\":\"Inicio\",\"item\":\"https://bunker-app.com/\"},{\"@type\":\"ListItem\",\"position\":2,\"name\":\"Blog\",\"item\":\"https://bunker-app.com/blog/\"},{\"@type\":\"ListItem\",\"position\":3,\"name\":\"Cómo cobrar y llevar el control de cuotas de tus alumnos\",\"item\":\"https://bunker-app.com/blog/como-cobrar-las-cuotas-a-tus-alumnos/\"}]},{\"@type\":\"FAQPage\",\"mainEntity\":[{\"@type\":\"Question\",\"name\":\"¿Conviene que todas las cuotas venzan el mismo día?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Si tenés muchos alumnos, sí: con una fecha fija para todos (por ejemplo, del 1 al 10) sabés el día 11 quién debe. Al que empieza a mitad de mes le cobrás la parte proporcional del primer mes y después entra en la fecha de todos. Con pocos alumnos, cobrar según la fecha de alta también funciona.\"}},{\"@type\":\"Question\",\"name\":\"¿Qué hago si un alumno se atrasa con la cuota?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Aplicá la regla que le diste al empezar: un recordatorio el día del vencimiento, otro al terminar el margen de días que definiste y, si sigue sin pagar, lo que hayas acordado (por ejemplo, pausar el plan). Siempre en privado, con el monto y el medio de pago en el mismo mensaje. Si avisa que no puede, acordá una fecha concreta y anotala.\"}},{\"@type\":\"Question\",\"name\":\"¿Qué es el cierre de caja y cada cuánto hay que hacerlo?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Es comparar lo que dice tu registro de cobros con la plata que realmente entró en un período, separado por efectivo, transferencia y Mercado Pago. Para un entrenador alcanza con hacerlo una vez por mes, o una vez por semana si cobrás mucho en efectivo.\"}},{\"@type\":\"Question\",\"name\":\"¿Bunker cobra las cuotas de mis alumnos con Mercado Pago?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"No. En Bunker, app para entrenadores personales, registrás las cuotas y los pagos (con método, comprobante y fecha) y hacés el cierre de caja exportable a Excel o PDF, pero el cobro lo hacés vos con tus medios. El Mercado Pago de Bunker es para pagar tu suscripción como entrenador. Tampoco factura.\"}},{\"@type\":\"Question\",\"name\":\"¿Cuánto cuesta Bunker?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"A diciembre de 2026, en pesos argentinos por mes: plan Gratis $0 para siempre hasta 3 atletas y sin tarjeta; Básico $40.000 hasta 10 atletas; Profesional $60.000 hasta 20; y Sin límite $80.000, con atletas sin límite y Agente de IA en WhatsApp. Los atletas usan la app gratis.\"}}]}]}"
+}

@@ -1,0 +1,32 @@
+{
+  "siteKey": "bunker",
+  "slug": "pretemporada-de-futbol-como-planificarla",
+  "title": "Pretemporada de fútbol: cómo planificarla semana a semana",
+  "metaDescription": "Cómo planificar la pretemporada de fútbol amateur o de club: evaluaciones, tres bloques, semana tipo, fuerza, control de carga sin GPS y errores comunes.",
+  "targetKeyword": "planificación pretemporada fútbol",
+  "contentType": "Guide",
+  "publishedAt": "2026-12-09",
+  "faq": [
+    {
+      "question": "¿Cuántas semanas tiene que durar una pretemporada de fútbol?",
+      "answer": "Depende de cuánto falta para el primer partido oficial y de cuántas sesiones reales tenés por semana. Contá para atrás desde el primer partido y repartí ese tiempo en tres bloques: readaptación, desarrollo y específico. Si tenés poco tiempo, acortá el bloque de desarrollo antes que saltearte la readaptación."
+    },
+    {
+      "question": "¿Hay que hacer fuerza en la pretemporada de fútbol?",
+      "answer": "Sí. La fuerza y los ejercicios de prevención (por ejemplo, el trabajo excéntrico de isquiotibiales y aductores) son la base para tolerar las carreras, los saltos y los partidos. Empezá con técnica y cargas cómodas y subí la carga en el bloque de desarrollo."
+    },
+    {
+      "question": "¿Cómo controlo la carga de entrenamiento si no tengo GPS?",
+      "answer": "Al terminar cada sesión, cada jugador puntúa cuánto le costó de 0 a 10. Ese número multiplicado por los minutos de la sesión te da una carga en unidades propias. Sumada por semana, te muestra si la semana fue más dura o más liviana que la anterior. Evitá los saltos bruscos y mirá a cada jugador, no solo el promedio."
+    },
+    {
+      "question": "¿Qué hago con el jugador que llega lesionado o sin entrenar?",
+      "answer": "Dale la base común del plantel con ajustes: menos volumen, cargas más bajas y más tiempo en el bloque de readaptación. Anotá sus molestias en cada sesión y no lo metas en un amistoso hasta que haya completado el bloque de desarrollo sin problemas."
+    },
+    {
+      "question": "¿Bunker sirve para planificar la pretemporada de un plantel?",
+      "answer": "Sí. En Bunker, app para entrenadores de fútbol y preparadores físicos, agrupás a los jugadores en equipos, armás la semana en el tablero, la guardás como programa y la aplicás a cada jugador desde una fecha. Desde la app o el navegador ven su sesión; en la web cargan el peso usado y las repeticiones de cada serie, y al cerrar puntúan su fatiga del 1 al 10. No hace GPS ni análisis de video."
+    }
+  ],
+  "jsonLd": "{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"Article\",\"headline\":\"Pretemporada de fútbol: cómo planificarla semana a semana\",\"description\":\"Cómo planificar la pretemporada de fútbol amateur o de club: evaluaciones, tres bloques, semana tipo, fuerza, control de carga sin GPS y errores comunes.\",\"datePublished\":\"2026-12-09\",\"dateModified\":\"2026-12-09\",\"inLanguage\":\"es-AR\",\"author\":{\"@type\":\"Organization\",\"name\":\"Bunker\",\"url\":\"https://bunker-app.com\"},\"publisher\":{\"@type\":\"Organization\",\"name\":\"Bunker\",\"url\":\"https://bunker-app.com\"},\"mainEntityOfPage\":\"https://bunker-app.com/blog/pretemporada-de-futbol-como-planificarla/\"},{\"@type\":\"BreadcrumbList\",\"itemListElement\":[{\"@type\":\"ListItem\",\"position\":1,\"name\":\"Inicio\",\"item\":\"https://bunker-app.com/\"},{\"@type\":\"ListItem\",\"position\":2,\"name\":\"Blog\",\"item\":\"https://bunker-app.com/blog/\"},{\"@type\":\"ListItem\",\"position\":3,\"name\":\"Pretemporada de fútbol: cómo planificarla semana a semana\",\"item\":\"https://bunker-app.com/blog/pretemporada-de-futbol-como-planificarla/\"}]},{\"@type\":\"FAQPage\",\"mainEntity\":[{\"@type\":\"Question\",\"name\":\"¿Cuántas semanas tiene que durar una pretemporada de fútbol?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Depende de cuánto falta para el primer partido oficial y de cuántas sesiones reales tenés por semana. Contá para atrás desde el primer partido y repartí ese tiempo en tres bloques: readaptación, desarrollo y específico. Si tenés poco tiempo, acortá el bloque de desarrollo antes que saltearte la readaptación.\"}},{\"@type\":\"Question\",\"name\":\"¿Hay que hacer fuerza en la pretemporada de fútbol?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Sí. La fuerza y los ejercicios de prevención (por ejemplo, el trabajo excéntrico de isquiotibiales y aductores) son la base para tolerar las carreras, los saltos y los partidos. Empezá con técnica y cargas cómodas y subí la carga en el bloque de desarrollo.\"}},{\"@type\":\"Question\",\"name\":\"¿Cómo controlo la carga de entrenamiento si no tengo GPS?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Al terminar cada sesión, cada jugador puntúa cuánto le costó de 0 a 10. Ese número multiplicado por los minutos de la sesión te da una carga en unidades propias. Sumada por semana, te muestra si la semana fue más dura o más liviana que la anterior. Evitá los saltos bruscos y mirá a cada jugador, no solo el promedio.\"}},{\"@type\":\"Question\",\"name\":\"¿Qué hago con el jugador que llega lesionado o sin entrenar?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Dale la base común del plantel con ajustes: menos volumen, cargas más bajas y más tiempo en el bloque de readaptación. Anotá sus molestias en cada sesión y no lo metas en un amistoso hasta que haya completado el bloque de desarrollo sin problemas.\"}},{\"@type\":\"Question\",\"name\":\"¿Bunker sirve para planificar la pretemporada de un plantel?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Sí. En Bunker, app para entrenadores de fútbol y preparadores físicos, agrupás a los jugadores en equipos, armás la semana en el tablero, la guardás como programa y la aplicás a cada jugador desde una fecha. Desde la app o el navegador ven su sesión; en la web cargan el peso usado y las repeticiones de cada serie, y al cerrar puntúan su fatiga del 1 al 10. No hace GPS ni análisis de video.\"}}]}]}"
+}
