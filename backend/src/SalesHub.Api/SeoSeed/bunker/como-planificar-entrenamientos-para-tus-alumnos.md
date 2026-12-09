@@ -69,13 +69,14 @@ Si entrenás alumnos uno a uno, mirá cómo lo resuelve Bunker en la página de 
 
 ## Cuánto cuesta dejar el Excel
 
-Los atletas usan Bunker gratis y se vinculan con vos con un código de invitación. Los entrenadores empiezan con 14 días de prueba gratis en cualquier plan, sin tarjeta; al terminar, siguen con el que les sirva. El plan se elige según la cantidad de alumnos. Precios mensuales en pesos argentinos:
+Los atletas usan Bunker gratis y se vinculan con vos con un código de invitación. Los entrenadores empiezan en el plan Gratis, para siempre, con hasta 3 atletas y sin tarjeta; cuando suman alumnos, eligen un plan pago. El plan se elige según la cantidad de alumnos. Precios mensuales en pesos argentinos:
 
-| Plan        | Precio          | Atletas                         | Prueba gratis |
-|-------------|-----------------|---------------------------------|---------------|
-| Básico      | $40.000 ARS/mes | Hasta 10                        | 14 días       |
-| Profesional | $60.000 ARS/mes | Hasta 20                        | 14 días       |
-| Sin límite  | $80.000 ARS/mes | Sin tope + agente IA WhatsApp   | 14 días       |
+| Plan        | Precio          | Atletas                         |
+|-------------|-----------------|---------------------------------|
+| Gratis      | $0, para siempre | Hasta 3                        |
+| Básico      | $40.000 ARS/mes | Hasta 10                        |
+| Profesional | $60.000 ARS/mes | Hasta 20                        |
+| Sin límite  | $80.000 ARS/mes | Sin tope + agente IA WhatsApp   |
 
 Para dimensionarlo: si la app te ahorra una hora por semana de copiar celdas y perseguir capturas, con dos o tres alumnos ya se pagó sola. El resto es tiempo que volvés a poner en entrenar.
 

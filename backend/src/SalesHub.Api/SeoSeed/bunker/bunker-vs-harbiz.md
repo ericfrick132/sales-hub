@@ -23,7 +23,7 @@ Lo que publica cada uno a septiembre de 2026: Harbiz en su página de tarifas pa
 | Precio con pago anual | No publica | USD 14, 97 y 164 por mes |
 | Clientes o atletas incluidos | 10, 20 y sin límite | 5 (Basic), 50 (Pro), 50 (App) |
 | Costo para el alumno | Gratis | No publicado |
-| Prueba gratis | 14 días en todos los planes, sin tarjeta | 14 días |
+| Plan gratis / prueba | Plan Gratis para siempre hasta 3 atletas, sin tarjeta | 14 días |
 | Planificación de entrenamientos | Bloques, series, descansos y progresiones; asignación por atleta y por equipo | Creador de rutinas y programas automatizados |
 | Inteligencia artificial | Agente de IA en WhatsApp en el plan Sin límite (ARS 80.000) | Harbiz AI incluida en todos los planes |
 | Nutrición | No | Planificación nutricional; Nutri AI como complemento (USD 17,36 por mes) |
@@ -34,7 +34,6 @@ Lo que publica cada uno a septiembre de 2026: Harbiz en su página de tarifas pa
 | Cobros a los alumnos | Control de cuotas | Cobros recurrentes y facturación automatizada |
 | Gestión de equipos y grupos | Sí | Acompañamiento grupal e individual |
 | Soporte | En Argentina | Email y chat en Basic; email, chat, videollamada y WhatsApp en Pro y App |
-| Presencia | 100 entrenadores y más de 500 atletas activos | Más de 10.000 profesionales; 4,4 en Capterra y 4,7 en Trustpilot |
 | Moneda | ARS | USD (América), EUR (Europa), MXN (México), GBP (Reino Unido) |
 
 Fuentes: checkout de bunker-app.com y harbiz.io/tarifas, septiembre de 2026.
@@ -43,7 +42,7 @@ Fuentes: checkout de bunker-app.com y harbiz.io/tarifas, septiembre de 2026.
 
 Es la diferencia más grande y conviene mirarla por cantidad de alumnos.
 
-**Hasta 5 alumnos.** Harbiz Basic: USD 19 por mes (USD 14 con pago anual). Bunker Básico: ARS 40.000 por mes, con hasta 10 atletas. Para un entrenador que recién arranca, los dos son accesibles; Bunker incluye el doble de alumnos y te da 14 días de prueba sin tarjeta.
+**Hasta 5 alumnos.** Harbiz Basic: USD 19 por mes (USD 14 con pago anual). Bunker Básico: ARS 40.000 por mes, con hasta 10 atletas. Para un entrenador que recién arranca, los dos son accesibles; Bunker incluye el doble de alumnos, y con 3 o menos podés usarlo gratis para siempre.
 
 **Hasta 50 alumnos.** Harbiz Pro: USD 129 por mes (USD 97 anual), con soporte premium, comunidad y app personalizada. Bunker Profesional cubre hasta 20 atletas por ARS 60.000 por mes; para 50, el plan Sin límite cuesta ARS 80.000. Convertí los USD 129 al tipo de cambio del día y compará, y sumá que en Bunker esos 50 atletas usan la app sin pagar nada.
 
@@ -51,7 +50,7 @@ Es la diferencia más grande y conviene mirarla por cantidad de alumnos.
 
 Un detalle que pesa: en Harbiz, la app más personalizada, la nutrición con IA y la biblioteca de vídeos son complementos que se suman a la cuota. En Bunker no hay complementos: el plan incluye todo lo que hace.
 
-Los precios actualizados de Bunker están siempre en [la página de planes](/#trainers).
+Los precios actualizados de Bunker están siempre en [la página de planes](/app-para-entrenadores-gratis/).
 
 ## Planificación: el corazón de Bunker
 
@@ -89,6 +88,6 @@ Bunker resuelve la mensajería con el alumno dentro de la app y el **control de 
 
 ## Cómo pasar de Harbiz a Bunker
 
-Creás tu cuenta de entrenador, armás el primer plan con tus bloques y progresiones, y le mandás el código de invitación a cada alumno. En cinco minutos están viendo su entrenamiento del día en el celular. Durante los 14 días de prueba gratis podés tener los dos sistemas en paralelo.
+Creás tu cuenta de entrenador, armás el primer plan con tus bloques y progresiones, y le mandás el código de invitación a cada alumno. En cinco minutos están viendo su entrenamiento del día en el celular. Como el plan Gratis no vence, podés tener los dos sistemas en paralelo con tus primeros 3 alumnos.
 
-**[Empezá gratis con Bunker](/register?role=owner)** — 14 días de prueba sin tarjeta, y tus alumnos usan la app gratis.
+**[Empezá gratis con Bunker](/register?role=owner)** — plan Gratis hasta 3 atletas, sin tarjeta, y tus alumnos usan la app gratis.
