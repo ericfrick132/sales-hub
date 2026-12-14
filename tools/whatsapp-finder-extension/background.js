@@ -66,9 +66,11 @@ const DEFAULTS = {
   // volver a tener la pestaña cada ~45 min para llegar a sus 10 por día: con 45 de piso llegaban a 6.
   switchMinGapMin: 15,
   lastSwitchAt: 0,
-  switchBlockedUntil: 0, // no pudo cambiar: no reintenta hasta esta hora
-  switchError: '',
+  // cuenta → { until, error }: no pudo entrar a ESA cuenta y no reintenta hasta esa hora. Va por cuenta: si
+  // @gymhero.fitness pide contraseña, las otras tres siguen mandando en su horario.
+  switchBlocked: {},
   dmHoldUntil: 0,       // DMs frenados hasta esta hora: falló algo que no es del lead (no pudo escribir, no abrió el chat)
+  dmFails: { n: 0, handle: '' }, // fallas propias seguidas y con qué perfil fue la última
   // Búsquedas en Google Maps para el piloto automático del outbound (EFCloud, Eric 30/11): sales-hub dice qué
   // buscar y la extensión lo lee en su propia ventana de Maps. Gratis (no usa la API de Places).
   mapsOn: true,
@@ -98,14 +100,14 @@ const todayKey = (d = new Date()) => d.toLocaleDateString('sv');
 const rand = (min, max) => min + Math.random() * (max - min);
 const igCount = (s) => (s.igToday.day === todayKey() ? s.igToday.n : 0);
 const followCount = (s) => (s.followToday.day === todayKey() ? s.followToday.n : 0);
-const APPS = ['turnospro', 'gymhero', 'playcrew'];
+const APPS = ['turnospro', 'gymhero', 'playcrew', 'efcloud'];
 const appDay = (s) => (s.appToday.day === todayKey() ? s.appToday : { day: todayKey(), visits: {}, follows: {} });
 const appVisits = (s, app) => appDay(s).visits[app] || 0;
 const appFollows = (s, app) => appDay(s).follows[app] || 0;
 const appDone = (s, app) => !!app && appVisits(s, app) >= s.appVisitCap;
 const appsDone = (s) => APPS.filter((a) => appDone(s, a));
 // ¿Toca seguir en este perfil? Tope diario, pausa mínima entre follows y sin bloqueo de follow vigente.
-const canFollow = (s, app) => s.follow && followCount(s) < s.followCap && Date.now() >= s.followBlockedUntil &&
+const canFollow = (s, app) => s.follow && FOLLOW_ACCOUNTS.has(s.igAccount) && followCount(s) < s.followCap && Date.now() >= s.followBlockedUntil &&
   (!app || appFollows(s, app) < s.appFollowCap) &&
   Date.now() - s.lastFollowAt >= s.followGapMin * 60_000 * rand(1, 1.6);
 
@@ -170,7 +172,12 @@ async function navigateTab(tabId, url, timeoutMs = 30_000) {
 
 // Cuenta de IG activa → app: con esa cuenta se busca y se sigue solo a negocios de esa app. Con otra
 // cuenta (o si no se reconoce) solo mira, no sigue a nadie.
-const ACCOUNT_APP = { playcrewpadel: 'playcrew', 'gymhero.fitness': 'gymhero', 'turnos.pro': 'turnospro' };
+const ACCOUNT_APP = { 'playcrew.app': 'playcrew', playcrewpadel: 'playcrew', 'gymhero.fitness': 'gymhero', 'turnos.pro': 'turnospro', efcloudtech: 'efcloud' };
+// Cuentas que además siguen perfiles. @playcrew.app y @efcloudtech solo leen y mandan DMs: son chicas y seguir en
+// tanda el mismo día que mandan en frío es lo que Instagram frena.
+const FOLLOW_ACCOUNTS = new Set(['gymhero.fitness', 'turnos.pro']);
+// El selector de Instagram puede seguir mostrando el usuario viejo de una cuenta renombrada.
+const PICKER_ALIAS = { 'playcrew.app': ['playcrewpadel'] };
 
 const PLATFORM_IG = /^(agendapro|fresha|booksy|playtomic|atcsports|crossfy|wellhub|gympass|totalpass|fitpass|mindbody)/i;
 
@@ -967,7 +974,7 @@ chrome.runtime.onStartup.addListener(ensureRunning);
 // Al actualizar, la cola local se vacía y se vuelve a pedir a sales-hub, que decide el orden (los
 // resultados ya conseguidos se mantienen).
 chrome.runtime.onInstalled.addListener(async (d) => {
-  if (d.reason === 'update') await setState({ queue: [], dmHoldUntil: 0, switchBlockedUntil: 0, switchError: '' });
+  if (d.reason === 'update') await setState({ queue: [], dmHoldUntil: 0, dmFails: { n: 0, handle: '' }, switchBlocked: {} });
   // Eric 30/11: el tope por app pasa de 85 a 165 (el total de 250 por cuenta queda igual). Solo si seguía en el viejo.
   if (d.reason === 'update' && (await chrome.storage.local.get('appVisitCap')).appVisitCap === 85) await setState({ appVisitCap: 165 });
   await ensureRunning();
@@ -1037,17 +1044,32 @@ async function dmStep(s) {
   let res;
   try { res = await sendDm(next); }
   catch (e) { res = { ok: false, error: String(e?.message || e).slice(0, 200) }; }
-  // Falla de la extensión o de Instagram en general, no del lead: NO se le anota el error al lead (sales-hub lo
-  // descarta para siempre y se pasaría al siguiente cada minuto, quemando la cola: pasó el 24/11 con "no se pudo
-  // escribir el mensaje"). El lead vuelve solo a la cola cuando vence la reserva y los DMs se frenan.
+  // Falla de la extensión o de Instagram, no necesariamente del lead (24/11: con "no se pudo escribir el mensaje" se
+  // le anotaba el error a un lead por minuto y se quemaba la cola). Se reintenta una vez el mismo perfil; si vuelve
+  // a fallar se le anota a él y se sigue con otro; si el segundo también falla dos veces el problema es general y
+  // los DMs frenan unas horas. La cuenta de fallas solo vuelve a cero cuando algo sale bien.
   if (!res.ok && !res.blocked && DM_OWN_FAILURES.test(res.error || '')) {
-    const until = Date.now() + DM_HOLD_H * 3_600_000;
-    await setState({
-      dmHoldUntil: until,
-      dmStatus: `DMs frenados hasta las ${new Date(until).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false })}: ${res.error} (con @${next.handle}; no es un problema del lead)`
-    });
-    heartbeat();
-    return 30 * 60_000;
+    const h = (await getState()).dmFails;
+    const again = h.handle === next.handle;
+    const n = h.n + 1;
+    if (n >= DM_MAX_FAILS) {
+      const until = Date.now() + DM_HOLD_H * 3_600_000;
+      await setState({
+        dmFails: { n: 0, handle: '' },
+        dmHoldUntil: until,
+        dmStatus: `DMs frenados hasta las ${new Date(until).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false })}: ${res.error} (con @${next.handle}; no es un problema del lead)`
+      });
+      heartbeat();
+      return 30 * 60_000;
+    }
+    await setState({ dmFails: { n, handle: next.handle } });
+    if (!again) {
+      await setState({ dmStatus: `no salió el DM a @${next.handle}: ${res.error} · reintenta en un rato` });
+      heartbeat();
+      return 16 * 60_000; // la reserva del lead en sales-hub vence a los 15 min
+    }
+  } else {
+    await setState({ dmFails: { n: 0, handle: '' } });
   }
   try {
     await fetch(`${DM_API}/${next.leadId}/result`, {
@@ -1068,12 +1090,13 @@ async function dmStep(s) {
 
 // Errores de sendDm que no dicen nada del lead.
 const DM_OWN_FAILURES = /no se pudo escribir el mensaje|no se abrió el chat|el perfil no cargó|Instagram pide login/i;
-const DM_HOLD_H = 6;
+const DM_HOLD_H = 3;
+const DM_MAX_FAILS = 4; // dos perfiles distintos, dos intentos cada uno
 
 // ---- Cambio de cuenta solo ----
 
 const SWITCH_RETRY_MIN = 30;      // falló por algo pasajero (no cargó, no encontró el menú)
-const SWITCH_PERSON_RETRY_H = 6;  // lo tiene que resolver una persona (contraseña, código, cuenta sin agregar)
+const SWITCH_PERSON_RETRY_H = 1;  // lo tiene que resolver una persona (contraseña, código, cuenta sin agregar)
 
 // Decide si cambia a la cuenta que tiene DMs listos y lo hace. true = quedó en esa cuenta.
 async function autoSwitch(target, from) {
@@ -1084,8 +1107,9 @@ async function autoSwitch(target, from) {
     await setState({ dmStatus: `Hay DMs listos en @${target} y la cuenta activa es @${from}: el cambio de cuenta solo está apagado` });
     return false;
   }
-  if (now < s.switchBlockedUntil) {
-    await setState({ dmStatus: `Hay DMs listos en @${target}; ${s.switchError || 'no pudo cambiar de cuenta'} · reintenta ${hhmm(s.switchBlockedUntil)}` });
+  const blocked = s.switchBlocked[target];
+  if (blocked && now < blocked.until) {
+    await setState({ dmStatus: `Hay DMs listos en @${target}; ${blocked.error || 'no pudo cambiar de cuenta'} · reintenta ${hhmm(blocked.until)}` });
     return false;
   }
   const gapEnds = s.lastSwitchAt + s.switchMinGapMin * 60_000;
@@ -1097,14 +1121,16 @@ async function autoSwitch(target, from) {
   try { res = await switchAccount(target); }
   catch (e) { res = { ok: false, error: String(e?.message || e).slice(0, 200) }; }
   if (res.ok) {
-    await setState({ lastSwitchAt: Date.now(), switchBlockedUntil: 0, switchError: '', dmStatus: `Cambió de @${from} a @${target} para mandar los DMs` });
+    await setState({ lastSwitchAt: Date.now(), switchBlocked: { ...s.switchBlocked, [target]: undefined }, dmStatus: `Cambió de @${from} a @${target} para mandar los DMs` });
     await checkAccount();
     return true;
   }
   const error = `no pudo cambiar a @${target}: ${String(res.error || 'sin detalle').slice(0, 420)}`;
   await setState({
-    switchBlockedUntil: Date.now() + (res.needsPerson ? SWITCH_PERSON_RETRY_H * 3_600_000 : SWITCH_RETRY_MIN * 60_000),
-    switchError: error,
+    switchBlocked: {
+      ...s.switchBlocked,
+      [target]: { until: Date.now() + (res.needsPerson ? SWITCH_PERSON_RETRY_H * 3_600_000 : SWITCH_RETRY_MIN * 60_000), error }
+    },
     dmStatus: `Hay DMs listos en @${target}; ${error}`
   });
   return false;
@@ -1152,7 +1178,11 @@ async function switchAccount(target) {
 
   // 2) Elegir la cuenta.
   await sleep(rand(900, 1800));
-  const picked = await run(tab, igSwitchPick, [target]);
+  let picked = await run(tab, igSwitchPick, [target]);
+  for (const old of PICKER_ALIAS[target] || []) {
+    if (picked === 'clicked') break;
+    picked = await run(tab, igSwitchPick, [old]);
+  }
   if (picked !== 'clicked') {
     await backHome();
     return { ok: false, needsPerson: true, error: `@${target} no está agregada en este Chrome (cuentas del selector: ${(st.accounts || []).join(', ') || 'ninguna'})` };

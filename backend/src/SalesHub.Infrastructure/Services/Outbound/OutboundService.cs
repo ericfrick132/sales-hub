@@ -124,6 +124,9 @@ public class OutboundService
             && l.Tags.Contains(ReservedTag) && !l.Tags.Contains(ExcludedTag)
             && l.ProspectEnrichedAt != null && l.InstagramCheckedAt != null
             && l.InstagramHandle != null && l.InstagramHandle != ""
+            // Los del listado de ATC se buscaron en Instagram por nombre y la mitad son de otro negocio ("Anker" →
+            // @anker_skate, "Madison" → @madisonrestobarjunin): solo si el usuario dice que es un club.
+            && (l.Source != LeadSource.Listado || Regex.IsMatch(l.InstagramHandle, ClubHandlePattern, RegexOptions.IgnoreCase))
             && l.IgDmSentAt == null && l.IgDmError == null && l.InstagramScopedId == null
             && l.FirstReplyAt == null
             && (l.Status == LeadStatus.New || l.Status == LeadStatus.Assigned || l.Status == LeadStatus.Sent)
@@ -148,13 +151,34 @@ public class OutboundService
         "hola como va? soy {vendedor} de {app}. {observacion}: un sistema donde {clientes} sacan el turno desde tu link " +
         "a cualquier hora, {cobro} y les llega el recordatorio por whatsapp el dia anterior. queres que te llame y te cuento mejor?";
 
+    /// <summary>Usuario de Instagram que dice que es un club (va a la base como regex).</summary>
+    public const string ClubHandlePattern = "padel|paddle|tenis|tennis|cancha|complejo|futbol|club";
+
     /// <summary>DM de Instagram de GymHero: el mismo cuerpo que su apertura de WhatsApp.</summary>
     public const string GymHeroIgTemplate =
         "hola como va? soy {vendedor} de {app}. {observacion}: un sistema donde {clientes} pagan la cuota por mercado pago, " +
         "reservan la clase desde el celu y les llega el recordatorio de vencimiento por whatsapp. queres que te llame y te cuento mejor?";
 
-    public static string DefaultIgTemplateFor(string? productKey) =>
-        productKey == ProspectScorer.GymHero ? GymHeroIgTemplate : DefaultIgTemplate;
+    /// <summary>DM de Instagram de PlayCrew (14/12/2026): el mismo cuerpo que <see cref="PlayCrewTemplate"/>.</summary>
+    public const string PlayCrewIgTemplate =
+        "hola como va? soy {vendedor} de {app}. {observacion}: un sistema donde {clientes} reservan la cancha desde tu link " +
+        "a cualquier hora y {cobro}, y vos ves todo el club en un solo lugar. queres que te llame y te cuento mejor?";
+
+    /// <summary>
+    /// DM de Instagram de EFCloud (14/12/2026): el cuerpo de <see cref="EfcloudTemplate"/> sin el plazo ("2 o 3 dias"), que
+    /// contradice el perfil de @efcloudtech ("30 a 60 días").
+    /// </summary>
+    public const string EfcloudIgTemplate =
+        "hola como va? soy {vendedor} de {app}. vi su perfil, armamos sistemas a medida para {rubros}: {que}, todo en un " +
+        "solo lugar en vez de excel o papel. queres que te llame y te cuento mejor?";
+
+    public static string DefaultIgTemplateFor(string? productKey) => productKey switch
+    {
+        ProspectScorer.GymHero => GymHeroIgTemplate,
+        ProspectScorer.PlayCrew => PlayCrewIgTemplate,
+        ProspectScorer.EfCloud => EfcloudIgTemplate,
+        _ => DefaultIgTemplate,
+    };
 
     public static string IgObservation(Lead lead)
     {
