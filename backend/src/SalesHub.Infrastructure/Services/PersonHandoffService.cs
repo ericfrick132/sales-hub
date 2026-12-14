@@ -35,8 +35,12 @@ public class PersonHandoffService
     /// <param name="latestInbound">El mensaje que disparó el pase, si todavía no está guardado.</param>
     /// <param name="context">Algo más para el resumen (ej. qué le habíamos escrito en el remarketing).</param>
     /// <param name="mute">false = solo avisa (guion closer): el bot sigue en la charla y con los seguimientos.</param>
+    /// <param name="quote">
+    /// Lo que dijo el lead, para que el aviso lo traiga (outbound, 14/12/2026): sin esto el que pide precio y el
+    /// que saluda llegan con el mismo texto. null = aviso corto de siempre.
+    /// </param>
     public async Task HandoffAsync(Lead lead, Guid? personId, string reason, string? latestInbound, string? context,
-        CancellationToken ct, bool mute = true)
+        CancellationToken ct, bool mute = true, string? quote = null)
     {
         var now = DateTimeOffset.UtcNow;
         if (mute) lead.BotMutedAt ??= now;
@@ -58,6 +62,7 @@ public class PersonHandoffService
         });
 
         var summary = await BuildSummaryAsync(lead, reason, latestInbound, context, ct);
+        if (!string.IsNullOrWhiteSpace(quote)) summary += $"\ndijo: \"{CopyStyle.Clean(quote)}\"";
 
         // El aviso sale por la línea donde vive la charla (la de la app), que es la que está conectada.
         // Si la charla vive en un DM de Instagram, esa "línea" solo le escribe al lead: el aviso va

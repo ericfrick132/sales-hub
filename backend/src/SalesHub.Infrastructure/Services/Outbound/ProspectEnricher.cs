@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using SalesHub.Core.Abstractions;
 using SalesHub.Core.Domain.Entities;
+using SalesHub.Core.Domain.Enums;
 using SalesHub.Infrastructure.Persistence;
 
 namespace SalesHub.Infrastructure.Services.Outbound;
@@ -52,6 +53,10 @@ public partial class ProspectEnricher
         public Dictionary<string, int> ChainCounts { get; init; } = new();
         /// <summary>Cuenta de Instagram → cuántos leads del producto la comparten (sucursales de una cadena).</summary>
         public Dictionary<string, int> InstagramCounts { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+        /// <summary>Nombres (ProspectScorer.NameKey) que ya tienen cuenta en la app.</summary>
+        public HashSet<string> AccountNames { get; init; } = new();
+        /// <summary>Nombre de la app para mostrar ("GymHero").</summary>
+        public string AppName { get; init; } = "";
         /// <summary>Cómo vienen contestando los rubros a la línea outbound (solo EFCloud lo usa en el puntaje).</summary>
         public ProspectLearning Learned { get; init; } = ProspectLearning.Empty;
     }
@@ -90,7 +95,33 @@ public partial class ProspectEnricher
             ? await ProspectLearning.LoadAsync(_db, productKey, ct)
             : ProspectLearning.Empty;
 
-        return new Batch { CompetitorBySuffix = competitor, ChainCounts = chains, InstagramCounts = igCounts, Learned = learned };
+        var appName = await _db.Products.AsNoTracking().Where(p => p.ProductKey == productKey)
+            .Select(p => p.DisplayName).FirstOrDefaultAsync(ct) ?? productKey;
+        return new Batch
+        {
+            CompetitorBySuffix = competitor, ChainCounts = chains, InstagramCounts = igCounts, Learned = learned,
+            AccountNames = await AccountNamesAsync(_db, productKey, ct), AppName = appName,
+        };
+    }
+
+    /// <summary>
+    /// Nombres de los negocios que ya tienen cuenta en la app, en cualquier estado (paga, gratis, prueba vencida, baja):
+    /// a esos les habla soporte o el remarketing, no un mensaje en frío (02/12/2026: a Padel Los Cisnes, con cuenta, le
+    /// salió la apertura). app_tenants no trae teléfono, así que se compara el nombre completo. Un nombre que se repite
+    /// en varios leads ("Power Gym", 19) no identifica a nadie y no cuenta.
+    /// </summary>
+    public static async Task<HashSet<string>> AccountNamesAsync(ApplicationDbContext db, string productKey, CancellationToken ct)
+    {
+        var tenants = await db.AppTenants.AsNoTracking().Where(t => t.ProductKey == productKey && t.Name != null)
+            .Select(t => t.Name!).ToListAsync(ct);
+        var keys = tenants.Select(ProspectScorer.NameKey).Where(k => k.Length > 0).ToHashSet();
+        if (keys.Count == 0) return keys;
+        var leadNames = await db.Leads.AsNoTracking().Where(l => l.ProductKey == productKey && (int)l.Source < 400)
+            .Select(l => l.Name).ToListAsync(ct);
+        var common = leadNames.Select(ProspectScorer.NameKey).Where(keys.Contains)
+            .GroupBy(k => k).Where(g => g.Count() > 2).Select(g => g.Key);
+        keys.ExceptWith(common);
+        return keys;
     }
 
     /// <summary>Lee la web, cruza con la competencia y recalcula. No guarda: lo persiste quien llama.</summary>
@@ -191,6 +222,15 @@ public partial class ProspectEnricher
             Rescore(lead, batch);
             return;
         }
+        // Los del listado de la competencia se buscan en Instagram por nombre: si el perfil no es del rubro, es otro
+        // negocio que se llama igual y su WhatsApp no sirve (dic 2026: "Los Almendros" era una dietética).
+        if (lead.Source == LeadSource.Listado && !ProspectScorer.ProfileMatchesApp(p.Handle, p.Header, lead.ProductKey))
+        {
+            _log.LogInformation("Prospecto {Lead}: @{Handle} no parece del rubro, no se usa ese perfil", lead.Id, p.Handle);
+            lead.InstagramHandle = null;
+            Rescore(lead, batch);
+            return;
+        }
         if (string.IsNullOrWhiteSpace(lead.InstagramHandle)) lead.InstagramHandle = p.Handle.Trim().TrimStart('@');
         if (p.Followers is not null) lead.InstagramFollowers = p.Followers;
 
@@ -255,9 +295,11 @@ public partial class ProspectEnricher
                     lead.PhoneOrigin = "whatsapp-instagram";
             }
         }
-        else if (saysWhatsapp && !string.IsNullOrWhiteSpace(lead.WhatsappPhone) && lead.PhoneOrigin != "whatsapp-publicado")
+        else if (saysWhatsapp && lead.Source != LeadSource.Listado
+                 && !string.IsNullOrWhiteSpace(lead.WhatsappPhone) && lead.PhoneOrigin != "whatsapp-publicado")
         {
-            // La bio dice WhatsApp pero sin número: toman turnos por WhatsApp, al número de Maps.
+            // La bio dice WhatsApp pero sin número: toman turnos por WhatsApp, al número de Maps. Con los de un listado
+            // no vale: el número es el de la ficha de la competencia y nada lo confirma.
             lead.PhoneOrigin = "whatsapp-instagram";
         }
 
@@ -289,6 +331,11 @@ public partial class ProspectEnricher
     {
         if (lead.ProspectEnrichedAt is null && lead.PhoneOrigin is null)
             lead.PhoneOrigin = PhoneOriginFor(lead, null);
+        // Los del listado que quedaron "verificados" solo porque la bio decía WhatsApp vuelven a ser del listado.
+        if (lead.Source == LeadSource.Listado && lead.PhoneOrigin == "whatsapp-instagram" && Suffix(lead.InstagramPhone) != Suffix(lead.WhatsappPhone))
+            lead.PhoneOrigin = "listado";
+        if (string.IsNullOrWhiteSpace(lead.BookingPlatform) && batch.AccountNames.Contains(ProspectScorer.NameKey(lead.Name)))
+            lead.BookingPlatform = ProspectScorer.OwnClientLabel(batch.AppName);
         var key = ProspectScorer.ChainKey(lead.Name, lead.ProductKey);
         var same = key.Length > 0 && batch.ChainCounts.TryGetValue(key, out var c) ? c : 1;
         // La misma cuenta de Instagram en varias sucursales también es cadena (Depilife, Definit, Umara...).
