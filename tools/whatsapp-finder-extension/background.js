@@ -1061,8 +1061,14 @@ async function dmStep(s) {
     return Math.min(next?.waitSeconds || 600, 600) * 1000;
   }
   let res;
-  try { res = await sendDm(next); }
+  try { res = await sendDm({ ...next, from: me }); }
   catch (e) { res = { ok: false, error: String(e?.message || e).slice(0, 200) }; }
+  // Alguien cambió de cuenta en otra pestaña: no se mandó nada. El lead vuelve a la cola solo y se pregunta de nuevo.
+  if (res.wrongAccount) {
+    await setState({ dmStatus: `la cuenta activa cambió de @${me} a @${res.wrongAccount}: no se mandó nada, vuelve a preguntar` });
+    await checkAccount();
+    return 60_000;
+  }
   // Falla de la extensión o de Instagram, no necesariamente del lead (24/11: con "no se pudo escribir el mensaje" se
   // le anotaba el error a un lead por minuto y se quemaba la cola). Se reintenta una vez el mismo perfil; si vuelve
   // a fallar se le anota a él y se sigue con otro; si el segundo también falla dos veces el problema es general y
@@ -1333,6 +1339,8 @@ async function followStep(s) {
   let result = null;
   if (p === 'not_found' || p === 'blocked') result = p;
   else if (p === 'ok') {
+    const now = await run(tab, igWhoAmI);
+    if (now && now !== me) { await checkAccount(); return 60_000; } // se cambió de cuenta en otra pestaña
     await sleep(rand(2000, 5000));
     if (Math.random() < 0.6) { await run(tab, igScroll, [rand(250, 900)]); await sleep(rand(1500, 4000)); await run(tab, igScroll, [-10_000]); await sleep(rand(600, 1500)); }
     result = await followHere(tab);
@@ -1375,6 +1383,10 @@ async function sendDmSteps(job, onFollow) {
   if (p === 'not_found') return { ok: false, error: 'el perfil no existe' };
   if (p === 'blocked') return { ok: false, blocked: true, error: 'Instagram muestra un aviso de bloqueo' };
   if (p !== 'ok') return { ok: false, error: 'el perfil no cargó' };
+  // La cuenta se leyó antes de abrir el perfil, y esa página podía ser vieja (la cuenta se cambió a mano en otra
+  // pestaña). Con el perfil recién cargado se confirma de nuevo: un DM de una app no sale desde la cuenta de otra.
+  const now = await run(tabs.ig, igWhoAmI);
+  if (now && now !== job.from) return { ok: false, wrongAccount: now, error: 'cambió la cuenta activa' };
   await sleep(rand(1500, 3500));
   // Primero lo sigue (si todavía no lo seguimos) y después le escribe, en la misma visita.
   if (job.follow) {
