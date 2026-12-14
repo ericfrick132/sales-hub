@@ -144,41 +144,19 @@ public class OutboundService
     }
 
     /// <summary>
-    /// DM de Instagram por defecto (misma estructura que el outreach que cerró, sin "hablo con…?": ya estás en su
-    /// cuenta). {observacion} se arma según el lead: si ya le llegó el WhatsApp lo dice; si no, "vi su perfil".
+    /// DM en frío por Instagram (Eric 14/12/2026: "que diga directo hola como va? mi nombre es tal. tenes sistema de
+    /// gestion"). Es una pregunta: el que contesta que NO tiene es el que buscamos (ver <see cref="OnReplyAsync"/>).
     /// </summary>
-    public const string DefaultIgTemplate =
-        "hola como va? soy {vendedor} de {app}. {observacion}: un sistema donde {clientes} sacan el turno desde tu link " +
-        "a cualquier hora, {cobro} y les llega el recordatorio por whatsapp el dia anterior. queres que te llame y te cuento mejor?";
+    public const string DefaultIgTemplate = "hola como va? mi nombre es {vendedor}. tenes sistema de gestion?";
+
+    /// <summary>El mismo DM para los clubes de PlayCrew.</summary>
+    public const string PlayCrewIgTemplate = "hola como va? mi nombre es {vendedor}. tenes sistema de reservas?";
 
     /// <summary>Usuario de Instagram que dice que es un club (va a la base como regex).</summary>
     public const string ClubHandlePattern = "padel|paddle|tenis|tennis|cancha|complejo|futbol|club";
 
-    /// <summary>DM de Instagram de GymHero: el mismo cuerpo que su apertura de WhatsApp.</summary>
-    public const string GymHeroIgTemplate =
-        "hola como va? soy {vendedor} de {app}. {observacion}: un sistema donde {clientes} pagan la cuota por mercado pago, " +
-        "reservan la clase desde el celu y les llega el recordatorio de vencimiento por whatsapp. queres que te llame y te cuento mejor?";
-
-    /// <summary>DM de Instagram de PlayCrew (14/12/2026): el mismo cuerpo que <see cref="PlayCrewTemplate"/>.</summary>
-    public const string PlayCrewIgTemplate =
-        "hola como va? soy {vendedor} de {app}. {observacion}: un sistema donde {clientes} reservan la cancha desde tu link " +
-        "a cualquier hora y {cobro}, y vos ves todo el club en un solo lugar. queres que te llame y te cuento mejor?";
-
-    /// <summary>
-    /// DM de Instagram de EFCloud (14/12/2026): el cuerpo de <see cref="EfcloudTemplate"/> sin el plazo ("2 o 3 dias"), que
-    /// contradice el perfil de @efcloudtech ("30 a 60 días").
-    /// </summary>
-    public const string EfcloudIgTemplate =
-        "hola como va? soy {vendedor} de {app}. vi su perfil, armamos sistemas a medida para {rubros}: {que}, todo en un " +
-        "solo lugar en vez de excel o papel. queres que te llame y te cuento mejor?";
-
-    public static string DefaultIgTemplateFor(string? productKey) => productKey switch
-    {
-        ProspectScorer.GymHero => GymHeroIgTemplate,
-        ProspectScorer.PlayCrew => PlayCrewIgTemplate,
-        ProspectScorer.EfCloud => EfcloudIgTemplate,
-        _ => DefaultIgTemplate,
-    };
+    public static string DefaultIgTemplateFor(string? productKey) =>
+        productKey == ProspectScorer.PlayCrew ? PlayCrewIgTemplate : DefaultIgTemplate;
 
     public static string IgObservation(Lead lead)
     {
@@ -631,7 +609,8 @@ public class OutboundService
         if (lead.IgDmSentAt is not null && lead.Tags.Contains(ReservedTag) && !lead.Tags.Contains(PersonHandoffService.Tag)
             && !lead.Tags.Contains(RejectedTag) && !IsAutoGreeting(text, at, lead.IgDmSentAt))
         {
-            if (IsNegativeReply(text))
+            // El DM pregunta "tenes sistema de…?": un "no" es justo a quien buscamos y pasa a la persona.
+            if (IsNegativeReply(text, afterQuestion: true))
             {
                 Reject(lead, new[] { text }, at);
                 return;
