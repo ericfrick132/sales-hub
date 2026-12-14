@@ -57,7 +57,9 @@ public class IgDmController : ControllerBase
         bool FollowersEnabled, string? FollowerRamp, string FollowerTemplate, string? FollowerExclude,
         int FollowerCapToday, int FollowerSentToday, int FollowersPending, int FollowersTotal, DateTimeOffset? FollowerScanAt,
         // Qué le contestamos al celular la última vez que preguntó por Instagram.
-        DateTimeOffset? DeviceAskedAt, string? DeviceStatus, string? DeviceAppVersion);
+        DateTimeOffset? DeviceAskedAt, string? DeviceStatus, string? DeviceAppVersion,
+        // Cola de follow.
+        int FollowCap, int FollowedToday, DateTimeOffset? FollowBlockedUntil);
 
     [HttpGet("settings")]
     public async Task<ActionResult<List<SettingsDto>>> GetSettings(CancellationToken ct)
@@ -69,6 +71,8 @@ public class IgDmController : ControllerBase
             .Where(p => p.Active && p.ProductKey != "").OrderBy(p => p.DisplayName).ToListAsync(ct);
         var all = await _db.IgDmSettings.AsNoTracking().ToDictionaryAsync(s => s.ProductKey, ct);
         var sent = await _db.Leads.AsNoTracking().Where(l => l.IgDmSentAt >= dayStart)
+            .GroupBy(l => l.ProductKey).Select(g => new { g.Key, N = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.N, ct);
+        var followed = await _db.Leads.AsNoTracking().Where(l => l.IgFollowedAt >= dayStart && l.IgFollowStatus == "followed")
             .GroupBy(l => l.ProductKey).Select(g => new { g.Key, N = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.N, ct);
         var pending = await IgOutreachPlan.ColdQueue(_db.Leads.AsNoTracking())
             .GroupBy(l => l.ProductKey).Select(g => new { g.Key, N = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.N, ct);
@@ -100,7 +104,8 @@ public class IgDmController : ControllerBase
                 IgOutreachPlan.IsThrottled(s, now) ? s.ThrottledUntil : null,
                 s.FollowersEnabled, s.FollowerRamp, s.FollowerTemplate, s.FollowerExclude,
                 IgOutreachPlan.FollowerCapToday(s, now), followerSent, f?.Pending ?? 0, f?.Total ?? 0, s.FollowerScanAt,
-                device?.At, device?.Text, device?.AppVersion);
+                device?.At, device?.Text, device?.AppVersion,
+                s.FollowCap, followed.GetValueOrDefault(p.ProductKey), s.FollowBlockedUntil > now ? s.FollowBlockedUntil : null);
         }).ToList();
     }
 
@@ -112,7 +117,8 @@ public class IgDmController : ControllerBase
         bool Enabled, string? AccountUsername, int DailyCap, int MinGapMinutes, int MaxGapMinutes,
         int FromHour, int ToHour, string? Template, bool ClearPause = false,
         string? Sender = null, Guid? DeviceId = null, string? ColdRamp = null, bool RestartRamp = false,
-        bool FollowersEnabled = false, string? FollowerRamp = null, string? FollowerTemplate = null, string? FollowerExclude = null);
+        bool FollowersEnabled = false, string? FollowerRamp = null, string? FollowerTemplate = null, string? FollowerExclude = null,
+        int? FollowCap = null);
 
     [HttpPut("settings/{productKey}")]
     public async Task<IActionResult> SaveSettings(string productKey, [FromBody] SaveSettingsRequest r, CancellationToken ct)
@@ -138,6 +144,8 @@ public class IgDmController : ControllerBase
         s.FromHour = r.FromHour;
         s.ToHour = r.ToHour;
         s.Template = (r.Template ?? "").Trim();
+        if (r.FollowCap is < 0 or > 100) return BadRequest(new { error = "Los follows por día van de 0 a 100" });
+        if (r.FollowCap is { } followCap) s.FollowCap = followCap;
 
         if (r.Sender is not null)
         {
@@ -206,7 +214,7 @@ public class IgDmController : ControllerBase
     /// Instagram que tiene un DM listo para salir ya: la extensión cambia sola a esa cuenta y vuelve a preguntar.
     /// </summary>
     public record NextDm(Guid? LeadId, string? Handle, string? Text, string? ProductKey, int WaitSeconds, string? Reason,
-        string? SwitchTo = null);
+        string? SwitchTo = null, bool Follow = false);
 
     /// <summary>
     /// Próximo DM para la cuenta de IG logueada en la extensión. El lead queda reservado 15 min
@@ -286,7 +294,9 @@ public class IgDmController : ControllerBase
                             SalesHub.Infrastructure.Services.Outbound.OutboundService.FillTemplate(variant, lead, lead.Product!, sender));
                     }
                     else text = IgOutreachPlan.RenderCold(IgOutreachPlan.PickVariant(s.Template), lead, lead.Product);
-                    return new NextDm(lead.Id, Norm(lead.InstagramHandle), text, s.ProductKey, 0, null);
+                    // Todavía no lo seguimos: la extensión lo sigue en la misma visita, antes de escribirle.
+                    var follow = lead.IgFollowedAt is null && !(s.FollowBlockedUntil > now);
+                    return new NextDm(lead.Id, Norm(lead.InstagramHandle), text, s.ProductKey, 0, null, Follow: follow);
                 }
             }
             if (best is null || candidate.WaitSeconds < best.WaitSeconds) best = candidate;
@@ -339,7 +349,83 @@ public class IgDmController : ControllerBase
         return null;
     }
 
-    public record ResultRequest(bool Ok, string? Text, string? Error, bool Blocked = false);
+    // ── Cola de follow ─────────────────────────────────────────────────────────────────────
+
+    public record NextFollowDto(Guid? LeadId, string? Handle, int WaitSeconds, string? Reason);
+
+    /// <summary>
+    /// Próximo perfil para seguir desde la cuenta activa: los de arriba de la lista de DMs que todavía no seguimos,
+    /// así cuando les toca el mensaje ya los seguimos de antes. Usa el horario de los DMs de esa cuenta, con su propio
+    /// tope (<see cref="IgDmSettings.FollowCap"/>) y pausa. Nunca pide cambiar de cuenta: eso lo decide la cola de DMs.
+    /// </summary>
+    [HttpGet("next-follow")]
+    [AllowAnonymous]
+    public async Task<ActionResult<NextFollowDto>> NextFollow([FromQuery] string account, CancellationToken ct)
+    {
+        if (!CallerOk()) return Unauthorized();
+        var acct = Norm(account);
+        var now = DateTimeOffset.UtcNow;
+        var local = IgOutreachPlan.ArLocal(now);
+        NextFollowDto Wait(double seconds, string why) => new(null, null, (int)Math.Clamp(seconds, 60, 3600), why);
+
+        var s = (await _db.IgDmSettings.AsNoTracking().Where(x => x.Enabled).ToListAsync(ct))
+            .FirstOrDefault(x => x.Sender != IgDmSettings.SenderDevice && Norm(_coordinator.AccountOf(x)) == acct);
+        if (s is null) return Wait(900, $"@{acct} no tiene DMs prendidos en SalesHub");
+        if (s.FollowCap <= 0) return Wait(3600, "Cola de follow apagada");
+        if (s.PausedUntil > now) return Wait((s.PausedUntil.Value - now).TotalSeconds, $"Pausado: {s.PausedReason}");
+        if (s.FollowBlockedUntil > now) return Wait((s.FollowBlockedUntil.Value - now).TotalSeconds, "Instagram frenó los follows");
+        if (local.Hour < s.FromHour || local.Hour >= s.ToHour) return Wait(900, $"Fuera de horario (de {s.FromHour} a {s.ToHour} h)");
+        if (s.NextFollowAt > now) return Wait((s.NextFollowAt.Value - now).TotalSeconds, "Pausa entre follows");
+        var dayStart = IgOutreachPlan.ArDayStart(now);
+        var cap = IgOutreachPlan.IsThrottled(s, now) ? (s.FollowCap + 1) / 2 : s.FollowCap;
+        if (await _db.Leads.CountAsync(l => l.ProductKey == s.ProductKey && l.IgFollowedAt >= dayStart && l.IgFollowStatus == "followed", ct) >= cap)
+            return Wait(3600, $"Tope de follows del día ({cap})");
+
+        var claimCutoff = now.AddMinutes(-15);
+        var lead = await SalesHub.Infrastructure.Services.Outbound.OutboundService.InstagramDmQueue(_db, s.ProductKey).AsNoTracking()
+            .Where(l => l.IgFollowedAt == null && (l.IgDmClaimedAt == null || l.IgDmClaimedAt < claimCutoff))
+            .Select(l => new { l.Id, l.InstagramHandle }).FirstOrDefaultAsync(ct);
+        return lead is null
+            ? Wait(1800, "No hay nadie nuevo para seguir")
+            : new NextFollowDto(lead.Id, Norm(lead.InstagramHandle), 0, null);
+    }
+
+    public record FollowResultRequest(string? Result);
+
+    [HttpPost("{leadId:guid}/follow-result")]
+    [AllowAnonymous]
+    public async Task<IActionResult> FollowResult(Guid leadId, [FromBody] FollowResultRequest r, CancellationToken ct)
+    {
+        if (!CallerOk()) return Unauthorized();
+        var lead = await _db.Leads.FirstOrDefaultAsync(l => l.Id == leadId, ct);
+        if (lead is null) return NotFound();
+        var s = await _db.IgDmSettings.FirstOrDefaultAsync(x => x.ProductKey == lead.ProductKey, ct);
+        var now = DateTimeOffset.UtcNow;
+        ApplyFollow(lead, s, r.Result, now);
+        if (s is not null) s.NextFollowAt = now.AddSeconds(Random.Shared.Next(4 * 60, 9 * 60 + 1));
+        // El perfil no existe: tampoco se le puede escribir.
+        if (r.Result == "not_found") lead.IgDmError = "el perfil no existe";
+        await _db.SaveChangesAsync(ct);
+        return Ok();
+    }
+
+    /// <summary>Anota el follow en el lead. Un aviso de Instagram frena los follows de la app 24 h y no toca al lead.</summary>
+    private void ApplyFollow(Lead lead, IgDmSettings? s, string? result, DateTimeOffset now)
+    {
+        if (result == "blocked")
+        {
+            if (s is not null) s.FollowBlockedUntil = now.AddHours(24);
+            _log.LogWarning("Follows de IG frenados 24 h para {Product}", lead.ProductKey);
+            return;
+        }
+        if (result is not ("followed" or "already" or "no_button" or "not_found")) return;
+        lead.IgFollowedAt = now;
+        lead.IgFollowStatus = result;
+        lead.UpdatedAt = now;
+    }
+
+    /// <param name="Follow">Qué pasó con el follow que se hizo en la misma visita, antes del DM (null = no se intentó).</param>
+    public record ResultRequest(bool Ok, string? Text, string? Error, bool Blocked = false, string? Follow = null);
 
     [HttpPost("{leadId:guid}/result")]
     [AllowAnonymous]
@@ -352,6 +438,7 @@ public class IgDmController : ControllerBase
         var now = DateTimeOffset.UtcNow;
         lead.IgDmClaimedAt = null;
         lead.UpdatedAt = now;
+        ApplyFollow(lead, s, r.Follow, now);
 
         if (r.Ok)
         {

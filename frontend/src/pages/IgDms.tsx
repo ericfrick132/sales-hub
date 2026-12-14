@@ -11,6 +11,7 @@ type Settings = {
   productKey: string; displayName: string; enabled: boolean;
   accountUsername?: string | null; defaultAccount?: string | null;
   dailyCap: number; minGapMinutes: number; maxGapMinutes: number; fromHour: number; toHour: number;
+  followCap: number; followedToday: number; followBlockedUntil: string | null;
   template: string; pausedUntil?: string | null; pausedReason?: string | null;
   sentToday: number; pending: number; repliesToConversations: boolean;
   // Plan: quién manda y la rampa por semana.
@@ -26,7 +27,7 @@ type Settings = {
 
 /** Lo que se edita en la tarjeta. El resto de Settings son números del día que cambian solos. */
 type Draft = {
-  enabled: boolean; accountUsername: string; dailyCap: number; minGapMinutes: number; maxGapMinutes: number;
+  enabled: boolean; accountUsername: string; dailyCap: number; minGapMinutes: number; maxGapMinutes: number; followCap: number;
   fromHour: number; toHour: number; template: string;
   sender: Sender; deviceId: string; coldRamp: string;
   followersEnabled: boolean; followerRamp: string; followerTemplate: string; followerExclude: string;
@@ -40,7 +41,7 @@ type DeviceTask = {
 };
 
 const draftOf = (s: Settings): Draft => ({
-  enabled: s.enabled, accountUsername: s.accountUsername ?? '', dailyCap: s.dailyCap,
+  enabled: s.enabled, accountUsername: s.accountUsername ?? '', dailyCap: s.dailyCap, followCap: s.followCap,
   minGapMinutes: s.minGapMinutes, maxGapMinutes: s.maxGapMinutes, fromHour: s.fromHour, toHour: s.toHour,
   template: s.template, sender: s.sender, deviceId: s.deviceId ?? '', coldRamp: s.coldRamp ?? '',
   followersEnabled: s.followersEnabled, followerRamp: s.followerRamp ?? '', followerTemplate: s.followerTemplate,
@@ -185,7 +186,7 @@ function AppCard({ s, devices }: { s: Settings; devices: Device[] }) {
     try {
       await api.put(`/ig-dm/settings/${s.productKey}`, {
         enabled: next.enabled, accountUsername: next.accountUsername || null,
-        dailyCap: next.dailyCap, minGapMinutes: next.minGapMinutes, maxGapMinutes: next.maxGapMinutes,
+        dailyCap: next.dailyCap, minGapMinutes: next.minGapMinutes, maxGapMinutes: next.maxGapMinutes, followCap: next.followCap,
         fromHour: next.fromHour, toHour: next.toHour, template: next.template,
         clearPause: !!extra.clearPause,
         sender: next.sender, deviceId: next.sender === 'device' ? next.deviceId || null : null,
@@ -300,6 +301,20 @@ function AppCard({ s, devices }: { s: Settings; devices: Device[] }) {
         <NumField label="Desde (h)" value={d.fromHour} min={0} max={23} onChange={(v) => set('fromHour', v)} />
         <NumField label="Hasta (h)" value={d.toHour} min={1} max={24} onChange={(v) => set('toHour', v)} />
       </div>
+
+      {/* Cola de follow: solo con la extensión de Chrome (el celular no sigue). */}
+      {!byDevice && (
+        <div className="flex flex-wrap items-end gap-x-3 gap-y-1 text-xs">
+          <div className="w-32">
+            <NumField label="Follows por día" value={d.followCap} min={0} max={100} onChange={(v) => set('followCap', v)} />
+          </div>
+          <span className="text-slate-500 pb-1.5">
+            Hoy siguió a <b className="text-slate-800">{s.followedToday}</b>. Sigue por adelantado a los próximos de la lista, en el
+            mismo horario; si a alguien no lo seguimos todavía, lo sigue justo antes de escribirle.
+            {s.followBlockedUntil && <b className="text-amber-700"> Instagram frenó los follows hasta el {new Date(s.followBlockedUntil).toLocaleString('es-AR')}.</b>}
+          </span>
+        </div>
+      )}
 
       <RampField label="Rampa en frío: DMs por día en la semana 1, 2, 3…" value={d.coldRamp} options={COLD_RAMPS}
         placeholder="vacío = tope fijo" onChange={(v) => set('coldRamp', v)} />

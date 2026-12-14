@@ -35,6 +35,10 @@ public class Lead
     public DateTimeOffset? IgDmClaimedAt { get; set; }
     public DateTimeOffset? IgDmSentAt { get; set; }
     public string? IgDmError { get; set; }
+    /// <summary>Cuándo la cuenta de la app visitó el perfil para seguirlo (outbound). null = todavía no.</summary>
+    public DateTimeOffset? IgFollowedAt { get; set; }
+    /// <summary>Qué pasó: followed (lo seguimos) / already (ya lo seguíamos) / no_button / not_found.</summary>
+    public string? IgFollowStatus { get; set; }
     /// <summary>
     /// IGSID (Instagram-scoped id) del contacto que nos escribió por DM a una cuenta propia de IG
     /// (Messenger Platform). Es a quién se le contesta por la Graph API; no es un teléfono.

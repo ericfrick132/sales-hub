@@ -42,6 +42,17 @@ public class IgDmSettings
     /// <summary>Próximo envío permitido: la pausa al azar entre DMs, sorteada al mandar el anterior.</summary>
     public DateTimeOffset? NextAllowedAt { get; set; }
 
+    // ── Cola de follow ──
+    /// <summary>
+    /// Follows por día de la cuenta a los próximos de la lista de DMs (Eric 14/12/2026: "dos colas, uno que de follow
+    /// y otro que envie outbound"). 0 = sin cola; el follow justo antes del DM sale igual.
+    /// </summary>
+    public int FollowCap { get; set; } = 20;
+    /// <summary>Próximo follow permitido de la cola (pausa al azar).</summary>
+    public DateTimeOffset? NextFollowAt { get; set; }
+    /// <summary>Instagram frenó los follows: no se sigue a nadie hasta esta fecha.</summary>
+    public DateTimeOffset? FollowBlockedUntil { get; set; }
+
     // ── Quién tipea ────────────────────────────────────────────────────────────────────────
 
     /// <summary><see cref="SenderExtension"/> (Chrome) o <see cref="SenderDevice"/> (celular del bridge).</summary>

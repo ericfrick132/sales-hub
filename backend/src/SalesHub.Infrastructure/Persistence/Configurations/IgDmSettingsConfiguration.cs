@@ -20,6 +20,7 @@ public class IgDmSettingsConfiguration : IEntityTypeConfiguration<IgDmSettings>
         b.Property(x => x.FollowerRamp).HasMaxLength(64);
         b.Property(x => x.FollowerTemplate).IsRequired().HasDefaultValue(string.Empty);
         b.Property(x => x.FollowerExclude).HasMaxLength(4000);
+        b.Property(x => x.FollowCap).HasDefaultValue(20).HasSentinel(-1);
         b.Property(x => x.FollowerScanSwipes).HasDefaultValue(IgDmSettings.DefaultFollowerScanSwipes);
         b.HasIndex(x => x.DeviceId);
     }

@@ -90,6 +90,9 @@ const IDLE_MIN = 3;     // sin batch abierto en sales-hub: vuelve a preguntar ca
 // (switchTo) y la extensión cambia sola de cuenta; antes de cada DM confirma en la página qué cuenta está activa.
 const DM_API = 'https://api.sales.efcloud.tech/api/ig-dm';
 const DM_ALARM = 'next-dm';
+// Cola de follow del outbound (Eric 14/12): sigue por adelantado a los próximos de la lista de DMs, desde la misma
+// cuenta y en su horario. Comparte la pestaña con los DMs y la lectura (igLock), por eso es una cola y no otro job.
+const FOLLOW_ALARM = 'next-follow';
 
 async function getState() {
   return { ...DEFAULTS, ...(await chrome.storage.local.get(Object.keys(DEFAULTS))) };
@@ -670,7 +673,7 @@ async function heartbeat() {
 // ---- Un negocio por vez ----
 
 async function lookup(item, s) {
-  // Los leads del outbound (igOnly) nunca se siguen: se les escribe por WhatsApp/DM, el follow no suma.
+  // Los leads del outbound (igOnly) no se siguen al leerlos: los sigue su propia cola (followTick), en orden de DM.
   let followPending = !item.igOnly && ACCOUNT_APP[s.igAccount] === item.app && canFollow(s, item.app);
   let followResult = null;
   // Cuentas de las plataformas (pie de las fichas de AgendaPro, Fresha…), no del negocio.
@@ -929,6 +932,7 @@ chrome.alarms.onAlarm.addListener((a) => {
   if (a.name === ALARM) runGuarded();
   if (a.name === 'heartbeat') heartbeat();
   if (a.name === DM_ALARM) dmTick();
+  if (a.name === FOLLOW_ALARM) followTick();
   if (a.name === MAPS_ALARM) mapsTick();
 });
 chrome.alarms.create('heartbeat', { periodInMinutes: 2 });
@@ -967,6 +971,7 @@ async function ensureRunning() {
   if (!s.running) await setState({ running: true });
   if (!(await chrome.alarms.get(ALARM))) await schedule(10_000);
   if (!(await chrome.alarms.get(DM_ALARM))) await dmSchedule(60_000);
+  if (!(await chrome.alarms.get(FOLLOW_ALARM))) await followSchedule(120_000);
   if (!(await chrome.alarms.get(MAPS_ALARM))) await mapsSchedule(90_000);
 }
 
@@ -1075,7 +1080,7 @@ async function dmStep(s) {
     await fetch(`${DM_API}/${next.leadId}/result`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Audience-Key': s.apiKey },
-      body: JSON.stringify({ ok: !!res.ok, blocked: !!res.blocked, error: res.error || null, text: next.text })
+      body: JSON.stringify({ ok: !!res.ok, blocked: !!res.blocked, error: res.error || null, text: next.text, follow: res.follow || null })
     });
   } catch { /* sin red: el lead vuelve a la cola cuando vence la reserva */ }
   const f = await getState();
@@ -1281,7 +1286,71 @@ function igSwitchDebug() {
   return `${location.pathname}, ${innerWidth}px · menú: ${menu} · diálogos: ${dialogs.join(' | ') || 'ninguno'} · botones: ${buttons.join(', ') || 'ninguno'} · íconos: ${icons.join(', ')}`;
 }
 
+// ---- Cola de follow ----
+
+async function followSchedule(ms) {
+  await chrome.alarms.create(FOLLOW_ALARM, { when: Date.now() + Math.max(30_000, ms) });
+}
+
+async function followTick() {
+  const s = await getState();
+  if (!s.apiKey || !s.running) return followSchedule(15 * 60_000);
+  if (Date.now() < s.dmHoldUntil) return followSchedule(30 * 60_000);
+  if (!(await igLock('follow'))) return followSchedule(60_000);
+  let wait;
+  try { wait = await followStep(s); }
+  catch { wait = 10 * 60_000; }
+  finally { await igUnlock('follow'); }
+  return followSchedule(wait);
+}
+
+// Sigue a uno. Devuelve en cuántos ms volver a mirar. No cambia de cuenta: eso lo decide la cola de DMs.
+async function followStep(s) {
+  const me = await checkAccount();
+  if (!me) return 10 * 60_000;
+  const r = await fetch(`${DM_API}/next-follow?account=${encodeURIComponent(me)}`, { headers: { 'X-Audience-Key': s.apiKey } });
+  if (!r.ok) return 15 * 60_000;
+  const next = await r.json();
+  if (!next?.leadId) return Math.min(next?.waitSeconds || 900, 900) * 1000;
+  const tab = (await workTabs()).ig;
+  const handle = String(next.handle || '').toLowerCase();
+  await navigateTab(tab, `https://www.instagram.com/${handle}/`).catch(() => {});
+  const p = await until(tab, dmProfileState, [handle], (x) => x && x !== 'loading', 20_000, 600);
+  let result = null;
+  if (p === 'not_found' || p === 'blocked') result = p;
+  else if (p === 'ok') {
+    await sleep(rand(2000, 5000));
+    if (Math.random() < 0.6) { await run(tab, igScroll, [rand(250, 900)]); await sleep(rand(1500, 4000)); await run(tab, igScroll, [-10_000]); await sleep(rand(600, 1500)); }
+    result = await followHere(tab);
+  }
+  if (!result) return 16 * 60_000; // el perfil no cargó: sales-hub lo vuelve a dar
+  await fetch(`${DM_API}/${next.leadId}/follow-result`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Audience-Key': s.apiKey },
+    body: JSON.stringify({ result })
+  });
+  return 60_000; // la pausa entre follows la pone sales-hub
+}
+
+// Aprieta "Seguir" en el perfil que está abierto: 'followed' | 'already' | 'no_button' | 'blocked'.
+async function followHere(tab) {
+  const c = await run(tab, igFollowClick);
+  if (c !== 'clicked') return c || 'no_button';
+  const f = await until(tab, igFollowState, [], (x) => x === 'followed' || x === 'blocked', 8000);
+  if (f === 'followed') {
+    const s = await getState();
+    await setState({ followToday: { day: todayKey(), n: followCount(s) + 1 }, lastFollowAt: Date.now() });
+  }
+  return f === 'followed' || f === 'blocked' ? f : 'no_button';
+}
+
 async function sendDm(job) {
+  let follow = null;
+  const res = await sendDmSteps(job, (f) => { follow = f; });
+  return { ...res, follow };
+}
+
+async function sendDmSteps(job, onFollow) {
   const tabs = await workTabs();
   const st = await igReady(tabs.ig);
   if (st === 'login') return { ok: false, error: 'Instagram pide login' };
@@ -1293,6 +1362,13 @@ async function sendDm(job) {
   if (p === 'blocked') return { ok: false, blocked: true, error: 'Instagram muestra un aviso de bloqueo' };
   if (p !== 'ok') return { ok: false, error: 'el perfil no cargó' };
   await sleep(rand(1500, 3500));
+  // Primero lo sigue (si todavía no lo seguimos) y después le escribe, en la misma visita.
+  if (job.follow) {
+    const f = await followHere(tabs.ig);
+    onFollow(f);
+    if (f === 'blocked') return { ok: false, blocked: true, error: 'Instagram frenó el follow' };
+    await sleep(rand(3000, 7000));
+  }
   let opened = await run(tabs.ig, dmOpenChat);
   if (opened === 'menu') {
     await sleep(rand(800, 1500));

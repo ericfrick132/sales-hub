@@ -36,6 +36,7 @@ public class LeadConfiguration : IEntityTypeConfiguration<Lead>
         b.HasIndex(x => x.ArcaActivityCode).HasFilter("arca_activity_code IS NOT NULL");
         b.Property(x => x.ProspectScoreDetail).HasColumnType("jsonb");
         b.Property(x => x.BookingPlatform).HasMaxLength(64);
+        b.Property(x => x.IgFollowStatus).HasMaxLength(16);
         b.Property(x => x.ProspectRubro).HasMaxLength(24);
         b.Property(x => x.PhoneOrigin).HasMaxLength(32);
         b.Property(x => x.InstagramBioLink).HasMaxLength(512);

@@ -1954,6 +1954,16 @@ namespace SalesHub.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("enabled");
 
+                    b.Property<DateTimeOffset?>("FollowBlockedUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("follow_blocked_until");
+
+                    b.Property<int>("FollowCap")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(20)
+                        .HasColumnName("follow_cap");
+
                     b.Property<string>("FollowerExclude")
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)")
@@ -2004,6 +2014,10 @@ namespace SalesHub.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("NextAllowedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("next_allowed_at");
+
+                    b.Property<DateTimeOffset?>("NextFollowAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_follow_at");
 
                     b.Property<string>("PausedReason")
                         .HasColumnType("text")
@@ -2801,6 +2815,15 @@ namespace SalesHub.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("IgDmSentAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("ig_dm_sent_at");
+
+                    b.Property<string>("IgFollowStatus")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("ig_follow_status");
+
+                    b.Property<DateTimeOffset?>("IgFollowedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ig_followed_at");
 
                     b.Property<string>("InstagramBioLink")
                         .HasMaxLength(512)
