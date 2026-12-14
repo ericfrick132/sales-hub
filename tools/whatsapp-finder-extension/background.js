@@ -71,6 +71,7 @@ const DEFAULTS = {
   // @gymhero.fitness pide contraseña, las otras tres siguen mandando en su horario.
   switchBlocked: {},
   dmHoldUntil: 0,       // DMs frenados hasta esta hora: falló algo que no es del lead (no pudo escribir, no abrió el chat)
+  recovered: null,      // veces que volvió a entrar hoy con la cuenta guardada: { day, n, at }
   dmFails: { n: 0, handle: '' }, // fallas propias seguidas y con qué perfil fue la última
   // Búsquedas en Google Maps para el piloto automático del outbound (EFCloud, Eric 30/11): sales-hub dice qué
   // buscar y la extensión lo lee en su propia ventana de Maps. Gratis (no usa la API de Places).
@@ -637,6 +638,8 @@ async function reloadIfUpdated() {
 // Estado de la extensión a sales-hub (Públicos lo muestra): versión, cuenta, qué está haciendo.
 async function heartbeat() {
   await reloadIfUpdated();
+  const st = await getState();
+  if (!st.running && !st.pausedByUser) await ensureRunning();
   await watchdog();
   const s = await getState();
   if (!s.apiKey) return;
@@ -901,8 +904,11 @@ async function runOne() {
     patch.blockedUntil = Date.now() + 24 * 3_600_000; // se deja en la cola y se para 24 h
     send = { ...base, status: 'blocked' };
   } else if (r.status === 'login') {
-    patch.running = false;
-    patch.lastError = 'Instagram pide login: iniciá sesión en esta ventana de Chrome y dale Reanudar.';
+    // Antes se apagaba entera hasta que alguien la reanudara (14/12: a las 15:39 se cortó y nadie se enteró). Ahora
+    // solo descansa la lectura; la cola de DMs intenta volver a entrar con el perfil guardado (recoverSession).
+    patch.restUntil = Date.now() + 20 * 60_000;
+    patch.sessionStart = 0;
+    patch.lastError = 'Instagram cerró la sesión: la extensión intenta volver a entrar con la cuenta guardada.';
     send = { ...base, status: 'login' };
   } else {
     const prev = fresh.results[item.key];
@@ -1040,8 +1046,10 @@ async function dmStep(s) {
   // no puede salir desde la cuenta de otra.
   const me = await checkAccount();
   if (!me) {
-    await setState({ dmStatus: 'No pude leer qué cuenta de Instagram está activa (¿sin sesión?)' });
-    return 10 * 60_000;
+    const rec = await recoverSession(s);
+    await setState({ dmStatus: rec.status });
+    heartbeat();
+    return rec.ok ? rand(40_000, 90_000) : 10 * 60_000;
   }
   let next;
   try {
@@ -1117,6 +1125,64 @@ async function dmStep(s) {
 const DM_OWN_FAILURES = /no se pudo escribir el mensaje|no se abrió el chat|el perfil no cargó|Instagram pide login/i;
 const DM_HOLD_H = 3;
 const DM_MAX_FAILS = 4; // dos perfiles distintos, dos intentos cada uno
+
+// ---- Sesión cerrada ----
+
+// Instagram a veces cierra la sesión del navegador y muestra las cuentas guardadas para entrar con un toque. Se
+// elige la que tiene un DM listo (o la última que estuvo activa). Solo eso: si aparece un campo de contraseña, un
+// código o una verificación no se toca nada y lo resuelve una persona. Pocas veces por día: si Instagram la cierra
+// una y otra vez, insistir empeora las cosas.
+const RECOVER_PER_DAY = 3;
+const RECOVER_GAP_MIN = 20;
+async function recoverSession(s) {
+  const r = s.recovered?.day === todayKey() ? s.recovered : { day: todayKey(), n: 0, at: 0 };
+  const tab = (await workTabs()).ig;
+  await navigateTab(tab, 'https://www.instagram.com/').catch(() => {});
+  const look = async () => run(tab, igSavedState, [Object.keys(ACCOUNT_APP)]).catch(() => null);
+  const st = await until(tab, igSavedState, [Object.keys(ACCOUNT_APP)], (x) => !!x && x.state !== 'idle', 15_000, 800) || await look();
+  if (st?.state === 'in') return { ok: true, status: 'La sesión de Instagram estaba abierta' };
+  if (st?.state !== 'saved') {
+    return { ok: false, status: st?.state === 'person'
+      ? 'Instagram pide contraseña o verificación: hay que entrar a mano en el Chrome de efcloud.tech'
+      : 'No pude leer qué cuenta de Instagram está activa (¿sin sesión?)' };
+  }
+  if (r.n >= RECOVER_PER_DAY) return { ok: false, status: `Instagram cerró la sesión ${r.n + 1} veces hoy: no insisto, hay que entrar a mano` };
+  if (Date.now() - r.at < RECOVER_GAP_MIN * 60_000) return { ok: false, status: 'Instagram cerró la sesión: vuelve a intentar entrar en unos minutos' };
+  let target = null;
+  try {
+    const q = await fetch(`${DM_API}/next?account=sin-sesion`, { headers: { 'X-Audience-Key': s.apiKey } });
+    if (q.ok) target = String((await q.json())?.switchTo || '').toLowerCase() || null;
+  } catch { /* sin red: se usa la última cuenta */ }
+  target = [target, s.igAccount].find((a) => a && st.accounts.includes(a)) || null;
+  if (!target) return { ok: false, status: `Instagram cerró la sesión y la cuenta que toca no está guardada (guardadas: ${st.accounts.join(', ')})` };
+  await setState({ recovered: { day: r.day, n: r.n + 1, at: Date.now() } });
+  await sleep(rand(1200, 2500));
+  if ((await run(tab, igSavedPick, [target])) !== 'clicked') return { ok: false, status: `Instagram cerró la sesión y no pude elegir @${target}` };
+  const back = await until(tab, igSavedState, [Object.keys(ACCOUNT_APP)], (x) => x?.state === 'in' || x?.state === 'person', 25_000, 1000);
+  if (back?.state === 'in') { await checkAccount(); return { ok: true, status: `Instagram había cerrado la sesión: volvió a entrar a @${target}` }; }
+  return { ok: false, status: back?.state === 'person' ? `Instagram pide contraseña o verificación para @${target}: hay que entrar a mano` : `Instagram cerró la sesión y no pudo volver a entrar a @${target}` };
+}
+
+// 'in' hay sesión · 'person' pide contraseña, código o verificación · 'saved' muestra las cuentas guardadas · 'idle'.
+function igSavedState(known) {
+  const shown = (el) => el.offsetParent !== null || el.getClientRects().length > 0;
+  const body = document.body?.innerText || '';
+  if (document.querySelector('a[href*="/direct/"]') || document.querySelector('svg[aria-label="Inicio"], svg[aria-label="Home"]')) return { state: 'in' };
+  const secret = [...document.querySelectorAll('input[type="password"], input[name="verificationCode"], input[autocomplete="one-time-code"]')].some(shown);
+  if (secret || /^\/(challenge|accounts\/suspended)/.test(location.pathname) || /confirmar tu identidad|confirm your identity|llave de acceso|passkey/i.test(body)) return { state: 'person' };
+  const lines = new Set(body.split('\n').map((l) => l.trim().toLowerCase()));
+  const accounts = known.filter((a) => lines.has(a));
+  return accounts.length ? { state: 'saved', accounts } : { state: 'idle' };
+}
+function igSavedPick(target) {
+  const text = (el) => (el.innerText || '').trim().toLowerCase();
+  const hit = [...document.querySelectorAll('span, div, a, button')].find((el) => text(el) === target && ![...el.children].some((c) => text(c) === target));
+  if (!hit) return 'not_listed';
+  let row = hit.closest('[role="button"], [role="link"], button, a');
+  for (let el = hit, i = 0; !row && el && i < 6; el = el.parentElement, i++) if (getComputedStyle(el).cursor === 'pointer') row = el;
+  (row || hit).click();
+  return 'clicked';
+}
 
 // ---- Cambio de cuenta solo ----
 
