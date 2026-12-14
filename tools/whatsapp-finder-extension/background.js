@@ -1057,7 +1057,8 @@ async function dmStep(s) {
       return switched ? rand(40_000, 90_000) : Math.min(next?.waitSeconds || 600, 900) * 1000;
     }
     await setState({ dmStatus: next?.reason || 'nada para mandar' });
-    return Math.min(next?.waitSeconds || 600, 3600) * 1000;
+    // Máximo 10 min: las cuentas trabajan por turnos y el de la siguiente puede empezar en cualquier momento.
+    return Math.min(next?.waitSeconds || 600, 600) * 1000;
   }
   let res;
   try { res = await sendDm(next); }
