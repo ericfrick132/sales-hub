@@ -25,8 +25,10 @@ namespace SalesHub.Infrastructure.Services.Outbound;
 ///   Rubro 15            uno de los rubros que buscamos, confirmado por el nombre.
 ///   Competencia −20     ya usa otro sistema (AgendaPro/Fresha/Booksy; en gimnasios Crossfy/AccesoGym/Mindbody): resta y
 ///                       además el outbound no le escribe (OutboundService.EligibleQuery).
-///   Cadena −10          el mismo nombre en 3 o 4 leads. Con 5 o más, o una marca conocida (<see cref="KnownChains"/>),
-///                       puntaje 0: la sucursal no decide el sistema ("sport club tiene su propio sistema").
+///   Cadena −10          el mismo nombre o la misma cuenta de Instagram en 3+ leads. Marca conocida
+///                       (<see cref="KnownChains"/>) o la misma cuenta de Instagram en 5+: puntaje 0, la sucursal no
+///                       decide el sistema ("sport club tiene su propio sistema"). El nombre parecido solo resta: no
+///                       alcanza para descartar ("Club Tenis San Miguel" y "Club Tenis Quilmes" no son una cadena).
 ///   Comercio            una tienda deportiva no es un gimnasio ni un club: puntaje 0.
 /// Los negocios de un listado de la competencia (<see cref="LeadSource.Listado"/>, 01/12/2026) no tienen
 /// reseñas de Maps: en su lugar suman 25 por venir del listado (el teléfono lo publicó el negocio en su ficha).
@@ -184,9 +186,10 @@ public static class ProspectScorer
 
     /// <summary>
     /// Lo que el puntaje necesita saber del resto de la base (no sale del lead solo). <paramref name="Learned"/>:
-    /// cómo vienen contestando los rubros a la línea outbound (solo EFCloud).
+    /// cómo vienen contestando los rubros a la línea outbound (solo EFCloud). <paramref name="SameInstagramCount"/>:
+    /// cuántos leads de la app tienen la misma cuenta de Instagram (sucursales de verdad).
     /// </summary>
-    public sealed record Context(int SameNameCount, ProspectLearning? Learned = null);
+    public sealed record Context(int SameNameCount, ProspectLearning? Learned = null, int SameInstagramCount = 0);
 
     public static Result Score(Lead lead, Context ctx)
     {
@@ -225,8 +228,8 @@ public static class ProspectScorer
             parts.Add(new Part("competencia", "Usa otro sistema", -20, 0, $"ya usa {lead.BookingPlatform}"));
         if (KnownChainIn(lead.Name, lead.ProductKey) is { } brand)
             parts.Add(new Part("cadena", "Cadena", -100, 0, $"es de la cadena {brand}: el sistema no lo decide la sucursal"));
-        else if (ctx.SameNameCount >= ChainExcludeCount)
-            parts.Add(new Part("cadena", "Cadena", -100, 0, $"misma marca o cuenta de Instagram en {ctx.SameNameCount} leads: el sistema no lo decide la sucursal"));
+        else if (ctx.SameInstagramCount >= ChainExcludeCount)
+            parts.Add(new Part("cadena", "Cadena", -100, 0, $"misma cuenta de Instagram en {ctx.SameInstagramCount} leads: el sistema no lo decide la sucursal"));
         else if (ctx.SameNameCount >= 3)
             parts.Add(new Part("cadena", "Cadena", -10, 0, $"misma marca o cuenta de Instagram en {ctx.SameNameCount} leads"));
         if (IsShop(lead.Name, lead.ProductKey))
@@ -601,7 +604,7 @@ public static class ProspectScorer
         return new string(d.Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark).ToArray());
     }
 
-    /// <summary>Desde cuántos leads con la misma marca es una cadena a la que no se le escribe.</summary>
+    /// <summary>Desde cuántos leads con la misma cuenta de Instagram es una cadena a la que no se le escribe.</summary>
     public const int ChainExcludeCount = 5;
 
     /// <summary>
@@ -625,7 +628,7 @@ public static class ProspectScorer
     }
 
     private static readonly System.Text.RegularExpressions.Regex ShopRx = new(
-        @"\b(tienda|articulos deportivos|store|shop|outlet|indumentaria|ropa|zapatillas?|zapatilleria|suplementos|equipamientos?|bicicleteria)\b",
+        @"\b(tienda|articulos deportivos|store|shop|compras|outlet|indumentaria|ropa|zapatillas?|zapatilleria|suplementos|equipamientos?|bicicleteria)\b",
         System.Text.RegularExpressions.RegexOptions.Compiled);
     private static readonly System.Text.RegularExpressions.Regex GymOrClubRx = new(
         @"\b(gimnasio|gym|crossfit|box|pilates|yoga|club|complejo|escuela|academia|canchas?)\b",
@@ -671,14 +674,30 @@ public static class ProspectScorer
 
     /// <summary>Palabras que en un gimnasio no distinguen una marca de otra ("Gimnasio Fitness X" no es cadena de "Gimnasio Fitness Y").</summary>
     private static readonly HashSet<string> GymGenericWords = new()
-        { "gym", "gimnasio", "fitness", "club", "crossfit", "box", "training", "entrenamiento", "funcional", "pilates", "yoga", "academia", "escuela" };
+        { "gym", "gimnasio", "fitness", "club", "crossfit", "box", "training", "entrenamiento", "funcional", "pilates", "yoga", "academia", "escuela",
+          "taekwondo", "taekwon", "itf", "karate", "danza", "danzas", "dance", "ballet", "natatorio", "polideportivo", "municipal", "municipalidad",
+          "internacional", "integral", "instituto", "asociacion", "deportivo", "atletico", "social", "espacio", "reformer", "clases" };
+
+    private static readonly HashSet<string> NoWords = new();
+
+    /// <summary>Ídem clubes: "Club Tenis San Miguel" no es la misma marca que "Club Tenis Quilmes".</summary>
+    private static readonly HashSet<string> CourtGenericWords = new()
+        { "club", "padel", "paddle", "tenis", "tennis", "futbol", "complejo", "deportivo", "deportiva", "deportes", "polideportivo", "atletico", "atletica",
+          "social", "cancha", "canchas", "municipal", "center", "indoor", "punto", "escuela", "asociacion", "sport", "sports", "casa", "biblioteca", "cultural" };
+
+    /// <summary>Ídem TurnosPro: "Psicóloga Lic. Ana" no es la misma marca que "Psicóloga Lic. Laura".</summary>
+    private static readonly HashSet<string> SalonGenericWords = new()
+        { "psicologa", "psicologo", "psicologas", "psicologos", "psicologia", "psicoterapia", "psicoanalista", "lic", "licenciada", "licenciado", "dra", "doctora",
+          "terapia", "peluqueria", "peluquerias", "barberia", "barber", "shop", "hair", "nails", "nail", "unas", "lash", "lashes", "pestanas", "cejas",
+          "depilacion", "definitiva", "laser", "belleza", "beauty", "bar", "estilista", "manicuria", "salon", "cosmetologia", "consultorio" };
 
     /// <summary>Clave para detectar cadenas: las 2 primeras palabras significativas del nombre.</summary>
     public static string ChainKey(string? name, string? productKey = TurnosPro)
     {
         var words = Norm(name).Split(new[] { ' ', '-', '|', '·', ',', '.', '(', ')' }, StringSplitOptions.RemoveEmptyEntries)
             .Where(w => w.Length > 2 && w is not ("los" or "las" or "del" or "the" or "spa" or "salon" or "centro" or "estetica" or "studio" or "estudio"))
-            .Where(w => productKey != GymHero || !GymGenericWords.Contains(w))
+            .Where(w => w is not ("contacto" or "whatsapp"))
+            .Where(w => !(productKey switch { GymHero => GymGenericWords, PlayCrew => CourtGenericWords, TurnosPro => SalonGenericWords, _ => NoWords }).Contains(w))
             .Take(2)
             .ToList();
         // Con una sola palabra ("nails", "lash") no se puede decir que sea la misma marca.

@@ -38,7 +38,9 @@ public partial class ProspectEnricher
     private static partial Regex FacebookRx();
 
     private static readonly HashSet<string> IgNoise = new(StringComparer.OrdinalIgnoreCase)
-        { "p", "explore", "reel", "reels", "stories", "accounts", "about", "legal", "developer", "direct", "tv", "whatsapp", "graphql", "instagram" };
+        { "p", "explore", "reel", "reels", "stories", "accounts", "about", "legal", "developer", "direct", "tv", "whatsapp", "graphql", "instagram",
+          // Pedazos de links que no son cuentas (instagram.com/media, /context, /rsrc.php): 14/12/2026, en 66 leads.
+          "media", "context", "rsrc.php", "static", "images", "oauth", "share", "web", "api" };
 
     /// <summary>Links de la bio que no tiene sentido abrir (redes, no dicen cómo toman turnos).</summary>
     private static readonly string[] SocialHosts =
@@ -87,7 +89,7 @@ public partial class ProspectEnricher
             .Where(l => l.ProductKey == productKey && l.InstagramHandle != null && l.InstagramHandle != "")
             .Select(l => l.InstagramHandle!)
             .ToListAsync(ct);
-        var igCounts = handles.GroupBy(h => h.Trim().TrimStart('@').ToLowerInvariant())
+        var igCounts = handles.Select(h => h.Trim().TrimStart('@').ToLowerInvariant()).Where(h => !IgNoise.Contains(h)).GroupBy(h => h)
             .Where(g => g.Count() >= 2)
             .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
 
@@ -336,12 +338,19 @@ public partial class ProspectEnricher
             lead.PhoneOrigin = "listado";
         if (string.IsNullOrWhiteSpace(lead.BookingPlatform) && batch.AccountNames.Contains(ProspectScorer.NameKey(lead.Name)))
             lead.BookingPlatform = ProspectScorer.OwnClientLabel(batch.AppName);
+        // Un "Instagram" que era un pedazo de link: se saca y el lector lo vuelve a buscar por nombre.
+        if (IgNoise.Contains((lead.InstagramHandle ?? "").Trim().TrimStart('@')))
+        {
+            lead.InstagramHandle = null;
+            if (lead.InstagramFollowers is null) lead.InstagramCheckedAt = null;
+        }
         var key = ProspectScorer.ChainKey(lead.Name, lead.ProductKey);
         var same = key.Length > 0 && batch.ChainCounts.TryGetValue(key, out var c) ? c : 1;
         // La misma cuenta de Instagram en varias sucursales también es cadena (Depilife, Definit, Umara...).
         var ig = (lead.InstagramHandle ?? "").Trim().TrimStart('@');
-        if (ig.Length > 0 && batch.InstagramCounts.TryGetValue(ig, out var n) && n > same) same = n;
-        var r = ProspectScorer.Score(lead, new ProspectScorer.Context(same, batch.Learned));
+        var sameIg = ig.Length > 0 && batch.InstagramCounts.TryGetValue(ig, out var n) ? n : 0;
+        if (sameIg > same) same = sameIg;
+        var r = ProspectScorer.Score(lead, new ProspectScorer.Context(same, batch.Learned, sameIg));
         lead.ProspectScore = r.Score;
         lead.ProspectRubro = r.RubroKey;
         lead.ProspectScoreDetail = ProspectScorer.DetailJson(r);

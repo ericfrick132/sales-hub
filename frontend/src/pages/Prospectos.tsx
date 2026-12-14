@@ -180,8 +180,9 @@ export function RankingProspectos() {
         <h1 className="text-xl md:text-2xl font-bold">Ranking de prospectos</h1>
         <p className="text-sm text-slate-500 mt-1">
           Qué tan buen cliente puede ser cada negocio, antes de hablarle. Suman: zona (25), reseñas de Maps (25), que el
-          número sea WhatsApp (20), web e Instagram (15) y rubro (15). Restan: si ya usa otro sistema de turnos (−20) o es
-          una cadena (−10). La línea outbound le escribe a los de arriba. Tocá una fila para ver el desglose.
+          número sea WhatsApp (20), web e Instagram (15) y rubro (15). Desde 150 reseñas suma menos: suelen tener sistema.
+          No se le escribe a quien ya usa otro sistema, ya tiene cuenta, es de una cadena o es una tienda. La línea outbound
+          le escribe a los de arriba. Tocá una fila para ver el desglose.
         </p>
       </div>
 
@@ -860,8 +861,8 @@ export function LineaOutbound() {
           sábados de 10 a 13, unos 30 minutos entre uno y otro. Tiene un <b>tope por día</b>: con 10 abre 10 charlas
           nuevas por día, todos los días. <b>Solo le escribe a los analizados a fondo</b>: web leída, Instagram leído por el
           lector de la Mac y WhatsApp verificado. Antes de cada envío verifica que el número tenga WhatsApp. Cuando contestan,
-          el bot no se mete: le llega el pase a la persona de la app (con copia al maestro) y sigue ella. Al que no
-          contesta no se le insiste.
+          el bot no se mete: le llega el pase a la persona de la app (con copia al maestro) y sigue ella. El que dice que
+          no o que ya tiene sistema queda Perdido con una nota, sin aviso. Al que no contesta no se le insiste.
         </p>
       </div>
 
