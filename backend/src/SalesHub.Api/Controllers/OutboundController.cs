@@ -267,6 +267,7 @@ public class OutboundController : ControllerBase
                 : r.Queued ? "tiene cadencia en cola"
                 : r.Manual ? "asignado a mano a un vendedor"
                 : r.BookingPlatform?.EndsWith(ProspectScorer.OwnClientMark) == true ? "ya es cliente"
+                : !string.IsNullOrWhiteSpace(r.BookingPlatform) ? $"ya usa {r.BookingPlatform}"
                 : string.IsNullOrWhiteSpace(r.WhatsappPhone) ? "sin teléfono"
                 : r.BusinessStatus is not null and not "OPERATIONAL" ? "cerrado"
                 : $"estado {r.Status}";

@@ -17,12 +17,17 @@ namespace SalesHub.Infrastructure.Services.Outbound;
 ///
 /// Criterios (decididos con Eric el 19/11/2026):
 ///   Ubicación 25       zonas de plata de AMBA (CABA norte + zona norte) arriba de todo.
-///   Reseñas Maps 25     un negocio activo con clientela (20-300 reseñas) y buena nota; cadenas enormes no.
+///   Reseñas Maps 25     un negocio activo con clientela (20-150 reseñas) y buena nota. Desde 150 baja: son los que
+///                       ya tienen sistema (outbound GymHero 02-11/12/2026: lo dijeron 2 de 18 con menos de 50
+///                       reseñas, 4 de 20 con 50-149 y 7 de 15 con 150 o más).
 ///   WhatsApp 20         el número lo publica como WhatsApp (wa.me en su web o su Instagram).
 ///   Presencia web 15    web propia, Instagram, Facebook.
 ///   Rubro 15            uno de los rubros que buscamos, confirmado por el nombre.
-///   Competencia −20     ya usa otro sistema (AgendaPro/Fresha/Booksy; en gimnasios Crossfy/AccesoGym/Mindbody): resta.
-///   Cadena −10          el mismo nombre en 3+ leads.
+///   Competencia −20     ya usa otro sistema (AgendaPro/Fresha/Booksy; en gimnasios Crossfy/AccesoGym/Mindbody): resta y
+///                       además el outbound no le escribe (OutboundService.EligibleQuery).
+///   Cadena −10          el mismo nombre en 3 o 4 leads. Con 5 o más, o una marca conocida (<see cref="KnownChains"/>),
+///                       puntaje 0: la sucursal no decide el sistema ("sport club tiene su propio sistema").
+///   Comercio            una tienda deportiva no es un gimnasio ni un club: puntaje 0.
 /// Los negocios de un listado de la competencia (<see cref="LeadSource.Listado"/>, 01/12/2026) no tienen
 /// reseñas de Maps: en su lugar suman 25 por venir del listado (el teléfono lo publicó el negocio en su ficha).
 /// </summary>
@@ -218,8 +223,14 @@ public static class ProspectScorer
         // ── Restas ─────────────────────────────────────────────────────────────────────
         if (!string.IsNullOrWhiteSpace(lead.BookingPlatform))
             parts.Add(new Part("competencia", "Usa otro sistema", -20, 0, $"ya usa {lead.BookingPlatform}"));
-        if (ctx.SameNameCount >= 3)
+        if (KnownChainIn(lead.Name, lead.ProductKey) is { } brand)
+            parts.Add(new Part("cadena", "Cadena", -100, 0, $"es de la cadena {brand}: el sistema no lo decide la sucursal"));
+        else if (ctx.SameNameCount >= ChainExcludeCount)
+            parts.Add(new Part("cadena", "Cadena", -100, 0, $"misma marca o cuenta de Instagram en {ctx.SameNameCount} leads: el sistema no lo decide la sucursal"));
+        else if (ctx.SameNameCount >= 3)
             parts.Add(new Part("cadena", "Cadena", -10, 0, $"misma marca o cuenta de Instagram en {ctx.SameNameCount} leads"));
+        if (IsShop(lead.Name, lead.ProductKey))
+            parts.Add(new Part("comercio", "Comercio", -100, 0, "es una tienda, no un cliente de la app"));
 
         var score = Math.Clamp(parts.Sum(p => p.Points), 0, 100);
         return new Result(score, rubro?.Key, zone?.Label, parts);
@@ -232,11 +243,11 @@ public static class ProspectScorer
         {
             0 => (0, "sin reseñas"),
             < 5 => (3, $"{n} reseñas (muy nuevo o chico)"),
-            < 20 => (9, $"{n} reseñas"),
-            < 50 => (14, $"{n} reseñas"),
-            < 300 => (18, $"{n} reseñas (activo, con clientela)"),
-            < 800 => (12, $"{n} reseñas (grande)"),
-            _ => (5, $"{n} reseñas (cadena o muy grande)"),
+            < 20 => (12, $"{n} reseñas"),
+            < 150 => (18, $"{n} reseñas (activo, con clientela)"),
+            < 300 => (10, $"{n} reseñas (grande: suele tener sistema)"),
+            < 800 => (4, $"{n} reseñas (muy grande: suele tener sistema)"),
+            _ => (0, $"{n} reseñas (cadena o muy grande)"),
         };
         var r = lead.Rating;
         var ratePts = r switch { >= 4.7 => 7, >= 4.4 => 5, >= 4.0 => 2, _ => 0 };
@@ -589,6 +600,74 @@ public static class ProspectScorer
         var d = s.Trim().ToLowerInvariant().Normalize(NormalizationForm.FormD);
         return new string(d.Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark).ToArray());
     }
+
+    /// <summary>Desde cuántos leads con la misma marca es una cadena a la que no se le escribe.</summary>
+    public const int ChainExcludeCount = 5;
+
+    /// <summary>
+    /// Cadenas que el conteo de nombres no agarra (la marca es una sola palabra o muy corta: "SportClub Belgrano" y
+    /// "SportClub La Barraca" no comparten las dos primeras). Van normalizadas; se compara el comienzo del nombre.
+    /// </summary>
+    private static readonly (string Start, string Brand)[] KnownChains =
+    {
+        ("sportclub", "SportClub"), ("sport club ", "SportClub"), ("on fit", "ON FIT"), ("onfit", "ON FIT"),
+        ("megatlon", "Megatlon"), ("smart fit", "Smart Fit"), ("smartfit", "Smart Fit"), ("open sports", "Open Sports"),
+        ("fitness ways", "Fitness Ways"), ("fwa - fitness ways", "Fitness Ways"),
+    };
+
+    public static string? KnownChainIn(string? name, string? productKey)
+    {
+        if (productKey != GymHero) return null;
+        var n = Norm(name);
+        foreach (var (start, brand) in KnownChains)
+            if (n.StartsWith(start, StringComparison.Ordinal)) return brand;
+        return null;
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex ShopRx = new(
+        @"\b(tienda|articulos deportivos|store|shop|outlet|indumentaria|ropa|zapatillas?|zapatilleria|suplementos|equipamientos?|bicicleteria)\b",
+        System.Text.RegularExpressions.RegexOptions.Compiled);
+    private static readonly System.Text.RegularExpressions.Regex GymOrClubRx = new(
+        @"\b(gimnasio|gym|crossfit|box|pilates|yoga|club|complejo|escuela|academia|canchas?)\b",
+        System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>
+    /// Un comercio que entró por el término de búsqueda ("running team" trajo tiendas de zapatillas). "Gimnasio e
+    /// indumentaria" sigue siendo un gimnasio. Solo GymHero y PlayCrew: en TurnosPro una "barber shop" es cliente.
+    /// </summary>
+    public static bool IsShop(string? name, string? productKey)
+    {
+        if (productKey is not (GymHero or PlayCrew)) return false;
+        var n = Norm(name);
+        return ShopRx.IsMatch(n) && !GymOrClubRx.IsMatch(n);
+    }
+
+    /// <summary>
+    /// El perfil de Instagram (cuenta + cabecera) es de un negocio del rubro de la app. Se usa con los del listado de
+    /// la competencia, que se buscan en Instagram por nombre: "Los Almendros" encontró una dietética.
+    /// </summary>
+    public static bool ProfileMatchesApp(string? handle, string? header, string? productKey)
+    {
+        var rubros = RubrosFor(productKey).ToList();
+        if (rubros.Count == 0) return true;
+        var text = Norm($"{handle} {header}");
+        if (rubros.Any(r => Matches(text, r))) return true;
+        return productKey == PlayCrew && System.Text.RegularExpressions.Regex.IsMatch(text, @"cancha|futbol|\bclub\b|complejo deportivo|polideportivo");
+    }
+
+    /// <summary>
+    /// Nombre completo normalizado, para reconocer a quien ya tiene cuenta en la app (los tenants llegan sin teléfono).
+    /// Vacío con una sola palabra: "Pilates" o "Barber" no identifican a nadie.
+    /// </summary>
+    public static string NameKey(string? name)
+    {
+        var words = System.Text.RegularExpressions.Regex.Replace(Norm(name), @"[^a-z0-9]+", " ")
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return words.Length < 2 ? "" : string.Join(' ', words);
+    }
+
+    /// <summary>Lo que se guarda en Lead.BookingPlatform cuando el negocio ya tiene cuenta (termina en <see cref="OwnClientMark"/>).</summary>
+    public static string OwnClientLabel(string appName) => $"cuenta en {appName} {OwnClientMark}";
 
     /// <summary>Palabras que en un gimnasio no distinguen una marca de otra ("Gimnasio Fitness X" no es cadena de "Gimnasio Fitness Y").</summary>
     private static readonly HashSet<string> GymGenericWords = new()
