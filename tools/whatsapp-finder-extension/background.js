@@ -1057,8 +1057,8 @@ async function dmStep(s) {
       return switched ? rand(40_000, 90_000) : Math.min(next?.waitSeconds || 600, 900) * 1000;
     }
     await setState({ dmStatus: next?.reason || 'nada para mandar' });
-    // Máximo 10 min: las cuentas trabajan por turnos y el de la siguiente puede empezar en cualquier momento.
-    return Math.min(next?.waitSeconds || 600, 600) * 1000;
+    // Máximo 2 min: las cuentas trabajan por turnos de una hora y el de la siguiente tiene que arrancar en punto.
+    return Math.min(next?.waitSeconds || 600, 120) * 1000;
   }
   let res;
   try { res = await sendDm({ ...next, from: me }); }
@@ -1331,7 +1331,7 @@ async function followStep(s) {
   const r = await fetch(`${DM_API}/next-follow?account=${encodeURIComponent(me)}`, { headers: { 'X-Audience-Key': s.apiKey } });
   if (!r.ok) return 15 * 60_000;
   const next = await r.json();
-  if (!next?.leadId) return Math.min(next?.waitSeconds || 900, 900) * 1000;
+  if (!next?.leadId) return Math.min(next?.waitSeconds || 900, 180) * 1000;
   const tab = (await workTabs()).ig;
   const handle = String(next.handle || '').toLowerCase();
   await navigateTab(tab, `https://www.instagram.com/${handle}/`).catch(() => {});
