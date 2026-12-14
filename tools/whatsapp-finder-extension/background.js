@@ -55,6 +55,7 @@ const DEFAULTS = {
   // Estas cuatro se guardaban pero getState() solo lee lo que está en DEFAULTS: el candado nunca frenaba, el
   // estado de los DMs nunca llegaba a sales-hub y la pausa manual se perdía al reiniciar Chrome.
   igBusy: null,         // candado de la pestaña de Instagram: { owner, at }
+  igWant: null,         // quién la está esperando con prioridad: { owner, at }
   runStartedAt: 0,      // paso de lectura en curso (el vigilante del latido no lo pisa)
   dmStatus: '',         // último estado de los DMs (va a sales-hub en el latido)
   dmToday: { day: '', n: 0 },
@@ -991,10 +992,22 @@ chrome.storage.onChanged.addListener((c) => { if (c.apiKey?.newValue) ensureRunn
 
 // Candado de la pestaña de Instagram: la lectura y el DM no la usan a la vez. Vence a los 5 min por si
 // el service worker se murió con el candado tomado.
+//
+// Con prioridad (14/12): la lectura encadena perfiles y deja la pestaña libre unos segundos; un DM que reintenta cada
+// minuto la encontraba siempre ocupada. El que no la consigue queda anotado (igWant) y, hasta que le toque, los de
+// menos prioridad no la toman.
+const IG_PRIORITY = { lookup: 0, follow: 1, dm: 2 };
+const IG_WANT_MS = 3 * 60_000;
 async function igLock(owner) {
   const s = await getState();
-  if (s.igBusy && s.igBusy.owner !== owner && Date.now() - s.igBusy.at < 5 * 60_000) return false;
-  await setState({ igBusy: { owner, at: Date.now() } });
+  const now = Date.now();
+  const want = s.igWant && now - s.igWant.at < IG_WANT_MS ? s.igWant : null;
+  if (want && IG_PRIORITY[want.owner] > IG_PRIORITY[owner]) return false;
+  if (s.igBusy && s.igBusy.owner !== owner && now - s.igBusy.at < 5 * 60_000) {
+    if (IG_PRIORITY[owner] > 0) await setState({ igWant: { owner, at: now } });
+    return false;
+  }
+  await setState({ igBusy: { owner, at: now }, igWant: want?.owner === owner ? null : want });
   return true;
 }
 async function igUnlock(owner) {
@@ -1010,7 +1023,7 @@ async function dmTick() {
   const s = await getState();
   if (!s.apiKey || !s.running) return dmSchedule(15 * 60_000);
   // La pestaña de Instagram es una sola: se toma antes de pedir el DM (sales-hub reserva el lead 15 min).
-  if (!(await igLock('dm'))) return dmSchedule(60_000);
+  if (!(await igLock('dm'))) return dmSchedule(30_000);
   let wait;
   try { wait = await dmStep(s); }
   catch (e) {
@@ -1296,7 +1309,7 @@ async function followTick() {
   const s = await getState();
   if (!s.apiKey || !s.running) return followSchedule(15 * 60_000);
   if (Date.now() < s.dmHoldUntil) return followSchedule(30 * 60_000);
-  if (!(await igLock('follow'))) return followSchedule(60_000);
+  if (!(await igLock('follow'))) return followSchedule(35_000);
   let wait;
   try { wait = await followStep(s); }
   catch { wait = 10 * 60_000; }
