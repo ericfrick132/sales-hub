@@ -639,6 +639,12 @@ async function reloadIfUpdated() {
 async function heartbeat() {
   await reloadIfUpdated();
   const st = await getState();
+  // "Pausada a mano" con la extensión andando es una marca vieja: se limpia, si no la próxima vez que se corte no
+  // se reanuda (14/12: quedó parada desde las 15:39). Y si la cortó el login de Instagram, no la pausó una persona.
+  if (st.pausedByUser && (st.running || /^Instagram pide login/.test(st.lastError || ''))) {
+    await setState({ pausedByUser: false, lastError: '' });
+    st.pausedByUser = false;
+  }
   if (!st.running && !st.pausedByUser) await ensureRunning();
   await watchdog();
   const s = await getState();
@@ -975,7 +981,7 @@ async function ensureRunning() {
   const s = await getState();
   // Pausada a mano (y sigue pausada): no se reanuda sola al reiniciar Chrome.
   if (!s.apiKey || (s.pausedByUser && !s.running)) return;
-  if (!s.running) await setState({ running: true });
+  if (!s.running) { await setState({ running: true }); await dmSchedule(30_000); await followSchedule(60_000); } // estaban en espera larga
   if (!(await chrome.alarms.get(ALARM))) await schedule(10_000);
   if (!(await chrome.alarms.get(DM_ALARM))) await dmSchedule(60_000);
   if (!(await chrome.alarms.get(FOLLOW_ALARM))) await followSchedule(120_000);
@@ -990,6 +996,7 @@ chrome.runtime.onInstalled.addListener(async (d) => {
   // Eric 30/11: el tope por app pasa de 85 a 165 (el total de 250 por cuenta queda igual). Solo si seguía en el viejo.
   if (d.reason === 'update' && (await chrome.storage.local.get('appVisitCap')).appVisitCap === 85) await setState({ appVisitCap: 165 });
   await ensureRunning();
+  if (d.reason === 'update') { await dmSchedule(30_000); await followSchedule(60_000); }
 });
 chrome.storage.onChanged.addListener((c) => { if (c.apiKey?.newValue) ensureRunning(); });
 
@@ -1144,7 +1151,7 @@ async function recoverSession(s) {
   if (st?.state !== 'saved') {
     return { ok: false, status: st?.state === 'person'
       ? 'Instagram pide contraseña o verificación: hay que entrar a mano en el Chrome de efcloud.tech'
-      : 'No pude leer qué cuenta de Instagram está activa (¿sin sesión?)' };
+      : `No pude leer qué cuenta de Instagram está activa (la ventana muestra: ${st?.where || 'nada, la página no respondió'})` };
   }
   if (r.n >= RECOVER_PER_DAY) return { ok: false, status: `Instagram cerró la sesión ${r.n + 1} veces hoy: no insisto, hay que entrar a mano` };
   if (Date.now() - r.at < RECOVER_GAP_MIN * 60_000) return { ok: false, status: 'Instagram cerró la sesión: vuelve a intentar entrar en unos minutos' };
@@ -1172,7 +1179,8 @@ function igSavedState(known) {
   if (secret || /^\/(challenge|accounts\/suspended)/.test(location.pathname) || /confirmar tu identidad|confirm your identity|llave de acceso|passkey/i.test(body)) return { state: 'person' };
   const lines = new Set(body.split('\n').map((l) => l.trim().toLowerCase()));
   const accounts = known.filter((a) => lines.has(a));
-  return accounts.length ? { state: 'saved', accounts } : { state: 'idle' };
+  return accounts.length ? { state: 'saved', accounts }
+    : { state: 'idle', where: `${location.host}${location.pathname} · ${document.readyState} · ${document.visibilityState} · ${innerWidth}px · "${body.replace(/\s+/g, ' ').trim().slice(0, 110)}"` };
 }
 function igSavedPick(target) {
   const text = (el) => (el.innerText || '').trim().toLowerCase();
@@ -1525,6 +1533,10 @@ function dmBoxState() {
   if (/int[eé]ntalo de nuevo m[aá]s tarde|intent[aá] de nuevo m[aá]s tarde|try again later|restringimos|we restrict|acci[oó]n bloqueada|action blocked|limitamos la frecuencia|we limit how often/i.test(body)) return 'blocked';
   const notNow = [...document.querySelectorAll('div[role="button"], button')].find((b) => /^(ahora no|not now)$/i.test((b.innerText || '').trim()));
   if (notNow) notNow.click();
+  // Cuentas de creadores: antes del chat hay que elegir entre mensaje prioritario (colaboraciones) y solicitud común.
+  const request = [...document.querySelectorAll('[role="dialog"] div[role="button"], [role="dialog"] button')]
+    .find((b) => /^(enviar solicitud de mensaje|send message request)$/i.test((b.innerText || '').trim()));
+  if (request) request.click();
   return document.querySelector('div[role="textbox"][contenteditable="true"]') ? 'ready' : 'waiting';
 }
 // Escribe en el cuadro del chat con un método: 0 execCommand (como tipear), 1 pegar, 2 beforeinput. No dice si
