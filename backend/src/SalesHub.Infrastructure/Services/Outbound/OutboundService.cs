@@ -117,10 +117,16 @@ public class OutboundService
     /// primero, con la cuenta de Instagram confirmada. Si ya le llegó el WhatsApp, recién 20 h después y si no
     /// contestó (los mejores van por los dos canales, escalonado).
     /// </summary>
-    public static IQueryable<Lead> InstagramDmQueue(ApplicationDbContext db, string productKey, int minScore = 50)
+    /// <param name="followedBefore">
+    /// Con valor, solo los que la cuenta ya siguió antes de ese momento (Eric 15/12/2026: primero el follow y al otro
+    /// día el mensaje). null = sin esa condición (la cola de follow usa la misma lista para elegir a quién seguir).
+    /// </param>
+    public static IQueryable<Lead> InstagramDmQueue(ApplicationDbContext db, string productKey, int minScore = 50,
+        DateTimeOffset? followedBefore = null)
     {
         var secondChannel = DateTimeOffset.UtcNow.AddHours(-SecondChannelHours);
         return db.Leads.Where(l => l.ProductKey == productKey
+            && (followedBefore == null || (l.IgFollowedAt != null && l.IgFollowedAt < followedBefore))
             && l.Tags.Contains(ReservedTag) && !l.Tags.Contains(ExcludedTag)
             && l.ProspectEnrichedAt != null && l.InstagramCheckedAt != null
             && l.InstagramHandle != null && l.InstagramHandle != ""

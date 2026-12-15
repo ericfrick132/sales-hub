@@ -1964,6 +1964,18 @@ namespace SalesHub.Infrastructure.Persistence.Migrations
                         .HasDefaultValue(20)
                         .HasColumnName("follow_cap");
 
+                    b.Property<int>("FollowFromHour")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(14)
+                        .HasColumnName("follow_from_hour");
+
+                    b.Property<int>("FollowToHour")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(18)
+                        .HasColumnName("follow_to_hour");
+
                     b.Property<string>("FollowerExclude")
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)")

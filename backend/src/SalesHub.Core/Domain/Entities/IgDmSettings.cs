@@ -48,6 +48,12 @@ public class IgDmSettings
     /// y otro que envie outbound"). 0 = sin cola; el follow justo antes del DM sale igual.
     /// </summary>
     public int FollowCap { get; set; } = 20;
+    /// <summary>
+    /// Franja de la cola de follow, hora Argentina: [desde, hasta). Va aparte de la de los DMs (Eric 15/12/2026: "que
+    /// primero le de follow y despues el mensaje" → se sigue a la tarde y el mensaje sale al otro día a la mañana).
+    /// </summary>
+    public int FollowFromHour { get; set; } = 14;
+    public int FollowToHour { get; set; } = 18;
     /// <summary>Próximo follow permitido de la cola (pausa al azar).</summary>
     public DateTimeOffset? NextFollowAt { get; set; }
     /// <summary>Instagram frenó los follows: no se sigue a nadie hasta esta fecha.</summary>

@@ -59,7 +59,7 @@ public class IgDmController : ControllerBase
         // Qué le contestamos al celular la última vez que preguntó por Instagram.
         DateTimeOffset? DeviceAskedAt, string? DeviceStatus, string? DeviceAppVersion,
         // Cola de follow.
-        int FollowCap, int FollowedToday, DateTimeOffset? FollowBlockedUntil);
+        int FollowCap, int FollowedToday, DateTimeOffset? FollowBlockedUntil, int FollowFromHour, int FollowToHour);
 
     [HttpGet("settings")]
     public async Task<ActionResult<List<SettingsDto>>> GetSettings(CancellationToken ct)
@@ -105,7 +105,8 @@ public class IgDmController : ControllerBase
                 s.FollowersEnabled, s.FollowerRamp, s.FollowerTemplate, s.FollowerExclude,
                 IgOutreachPlan.FollowerCapToday(s, now), followerSent, f?.Pending ?? 0, f?.Total ?? 0, s.FollowerScanAt,
                 device?.At, device?.Text, device?.AppVersion,
-                s.FollowCap, followed.GetValueOrDefault(p.ProductKey), s.FollowBlockedUntil > now ? s.FollowBlockedUntil : null);
+                s.FollowCap, followed.GetValueOrDefault(p.ProductKey), s.FollowBlockedUntil > now ? s.FollowBlockedUntil : null,
+                s.FollowFromHour, s.FollowToHour);
         }).ToList();
     }
 
@@ -118,7 +119,7 @@ public class IgDmController : ControllerBase
         int FromHour, int ToHour, string? Template, bool ClearPause = false,
         string? Sender = null, Guid? DeviceId = null, string? ColdRamp = null, bool RestartRamp = false,
         bool FollowersEnabled = false, string? FollowerRamp = null, string? FollowerTemplate = null, string? FollowerExclude = null,
-        int? FollowCap = null);
+        int? FollowCap = null, int? FollowFromHour = null, int? FollowToHour = null);
 
     [HttpPut("settings/{productKey}")]
     public async Task<IActionResult> SaveSettings(string productKey, [FromBody] SaveSettingsRequest r, CancellationToken ct)
@@ -146,6 +147,13 @@ public class IgDmController : ControllerBase
         s.Template = (r.Template ?? "").Trim();
         if (r.FollowCap is < 0 or > 100) return BadRequest(new { error = "Los follows por día van de 0 a 100" });
         if (r.FollowCap is { } followCap) s.FollowCap = followCap;
+        if (r.FollowFromHour is { } ff && r.FollowToHour is { } ft)
+        {
+            if (ff is < 0 or > 23 || ft is < 1 or > 24 || ff >= ft)
+                return BadRequest(new { error = "Horario de follows inválido: el 'desde' tiene que ser menor que el 'hasta'" });
+            s.FollowFromHour = ff;
+            s.FollowToHour = ft;
+        }
 
         if (r.Sender is not null)
         {
@@ -268,7 +276,7 @@ public class IgDmController : ControllerBase
                 var outbound = await _db.Leads.AnyAsync(l => l.ProductKey == s.ProductKey
                     && l.Tags.Contains(SalesHub.Infrastructure.Services.Outbound.OutboundService.ReservedTag), ct);
                 var lead = outbound
-                    ? await SalesHub.Infrastructure.Services.Outbound.OutboundService.InstagramDmQueue(_db, s.ProductKey)
+                    ? await SalesHub.Infrastructure.Services.Outbound.OutboundService.InstagramDmQueue(_db, s.ProductKey, followedBefore: FollowGate(s, now))
                         .Include(l => l.Product)
                         .Where(l => l.IgDmClaimedAt == null || l.IgDmClaimedAt < claimCutoff)
                         .FirstOrDefaultAsync(ct)
@@ -278,7 +286,9 @@ public class IgDmController : ControllerBase
                         .FirstOrDefaultAsync(ct);
                 if (lead is null)
                     candidate = Wait(now.AddMinutes(30), outbound
-                        ? "No hay leads analizados a fondo para mandarles DM (el lector sigue leyendo)"
+                        ? (FollowGate(s, now) is null
+                            ? "No hay leads analizados a fondo para mandarles DM (el lector sigue leyendo)"
+                            : $"No quedan seguidos de antes de hoy para escribirles: la cola de follow sigue de {s.FollowFromHour} a {s.FollowToHour} h")
                         : "No hay leads con Instagram sin contactar");
                 else
                 {
@@ -312,6 +322,11 @@ public class IgDmController : ControllerBase
     /// </summary>
     private async Task<NextDm> WithSwitchAsync(NextDm next, string acct, DateTimeOffset now, CancellationToken ct)
     {
+        // La cuenta activa todavía tiene follows para hoy en su franja: se queda hasta terminarlos (sin contar la pausa
+        // entre follows; si no, cambiaría de cuenta entre uno y otro, y cada cambio arriesga que Instagram pida clave).
+        var mine = (await _db.IgDmSettings.AsNoTracking().Where(x => x.Enabled).ToListAsync(ct))
+            .FirstOrDefault(x => x.Sender != IgDmSettings.SenderDevice && Norm(_coordinator.AccountOf(x)) == acct);
+        if (mine is not null && await FollowReadyAsync(mine, now, ct, ignoreGap: true)) return next;
         var other = await AccountWithDmReadyAsync(acct, now, ct);
         return other is null ? next : next with { SwitchTo = other, Reason = $"{next.Reason} · hay DMs listos en @{other}" };
     }
@@ -342,11 +357,41 @@ public class IgDmController : ControllerBase
             var outbound = await _db.Leads.AnyAsync(l => l.ProductKey == s.ProductKey
                 && l.Tags.Contains(SalesHub.Infrastructure.Services.Outbound.OutboundService.ReservedTag), ct);
             var queue = outbound
-                ? SalesHub.Infrastructure.Services.Outbound.OutboundService.InstagramDmQueue(_db, s.ProductKey)
+                ? SalesHub.Infrastructure.Services.Outbound.OutboundService.InstagramDmQueue(_db, s.ProductKey, followedBefore: FollowGate(s, now))
                 : IgOutreachPlan.ColdQueue(_db.Leads, s.ProductKey);
             if (await queue.AnyAsync(l => l.IgDmClaimedAt == null || l.IgDmClaimedAt < claimCutoff, ct)) return account;
         }
+        // Sin DMs para mandar en ninguna: la que tenga follows para hacer (la extensión también cambia de cuenta por eso).
+        foreach (var s in candidates)
+        {
+            var account = Norm(_coordinator.AccountOf(s));
+            if (account.Length == 0 || account == except) continue;
+            if (await FollowReadyAsync(s, now, ct)) return account;
+        }
         return null;
+    }
+
+    /// <summary>Con la cola de follow prendida, el DM va solo a los que la cuenta siguió antes de hoy.</summary>
+    private static DateTimeOffset? FollowGate(IgDmSettings s, DateTimeOffset now) =>
+        s.FollowCap > 0 ? IgOutreachPlan.ArDayStart(now) : null;
+
+    /// <summary>Pausa entre follows de la cola: en una hora entran ~14, más de lo que piden los DMs del otro día.</summary>
+    private static int NextFollowGapSeconds() => Random.Shared.Next(2 * 60, 5 * 60 + 1);
+
+    /// <summary>¿Esta cuenta tiene un follow que puede hacer ya? (franja, tope, pausa, bloqueo y alguien para seguir).</summary>
+    private async Task<bool> FollowReadyAsync(IgDmSettings s, DateTimeOffset now, CancellationToken ct, bool ignoreGap = false)
+    {
+        var local = IgOutreachPlan.ArLocal(now);
+        if (s.FollowCap <= 0 || s.PausedUntil > now || s.FollowBlockedUntil > now) return false;
+        if (!ignoreGap && s.NextFollowAt > now) return false;
+        if (local.Hour < s.FollowFromHour || local.Hour >= s.FollowToHour) return false;
+        var dayStart = IgOutreachPlan.ArDayStart(now);
+        var cap = IgOutreachPlan.IsThrottled(s, now) ? (s.FollowCap + 1) / 2 : s.FollowCap;
+        if (await _db.Leads.CountAsync(l => l.ProductKey == s.ProductKey && l.IgFollowedAt >= dayStart && l.IgFollowStatus == "followed", ct) >= cap)
+            return false;
+        var claimCutoff = now.AddMinutes(-15);
+        return await SalesHub.Infrastructure.Services.Outbound.OutboundService.InstagramDmQueue(_db, s.ProductKey)
+            .AnyAsync(l => l.IgFollowedAt == null && (l.IgDmClaimedAt == null || l.IgDmClaimedAt < claimCutoff), ct);
     }
 
     // ── Cola de follow ─────────────────────────────────────────────────────────────────────
@@ -374,7 +419,7 @@ public class IgDmController : ControllerBase
         if (s.FollowCap <= 0) return Wait(3600, "Cola de follow apagada");
         if (s.PausedUntil > now) return Wait((s.PausedUntil.Value - now).TotalSeconds, $"Pausado: {s.PausedReason}");
         if (s.FollowBlockedUntil > now) return Wait((s.FollowBlockedUntil.Value - now).TotalSeconds, "Instagram frenó los follows");
-        if (local.Hour < s.FromHour || local.Hour >= s.ToHour) return Wait(900, $"Fuera de horario (de {s.FromHour} a {s.ToHour} h)");
+        if (local.Hour < s.FollowFromHour || local.Hour >= s.FollowToHour) return Wait(900, $"Fuera de horario de follows (de {s.FollowFromHour} a {s.FollowToHour} h)");
         if (s.NextFollowAt > now) return Wait((s.NextFollowAt.Value - now).TotalSeconds, "Pausa entre follows");
         var dayStart = IgOutreachPlan.ArDayStart(now);
         var cap = IgOutreachPlan.IsThrottled(s, now) ? (s.FollowCap + 1) / 2 : s.FollowCap;
@@ -402,7 +447,7 @@ public class IgDmController : ControllerBase
         var s = await _db.IgDmSettings.FirstOrDefaultAsync(x => x.ProductKey == lead.ProductKey, ct);
         var now = DateTimeOffset.UtcNow;
         ApplyFollow(lead, s, r.Result, now);
-        if (s is not null) s.NextFollowAt = now.AddSeconds(Random.Shared.Next(4 * 60, 9 * 60 + 1));
+        if (s is not null) s.NextFollowAt = now.AddSeconds(NextFollowGapSeconds());
         // El perfil no existe: tampoco se le puede escribir.
         if (r.Result == "not_found") lead.IgDmError = "el perfil no existe";
         await _db.SaveChangesAsync(ct);
