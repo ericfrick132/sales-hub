@@ -382,7 +382,8 @@ public class IgDmController : ControllerBase
     /// </summary>
     private Task<int> QueueFollowsTodayAsync(string productKey, DateTimeOffset dayStart, CancellationToken ct) =>
         _db.Leads.CountAsync(l => l.ProductKey == productKey && l.IgFollowedAt >= dayStart && l.IgFollowStatus == "followed"
-            && !(l.IgDmSentAt >= dayStart), ct);
+            // Con "!(x >= dayStart)" los que todavía no tienen DM (null) no se contaban y el tope no cortaba nunca (15/12).
+            && (l.IgDmSentAt == null || l.IgDmSentAt < dayStart), ct);
 
     /// <summary>Con la cola de follow prendida, el DM va solo a los que la cuenta siguió antes de hoy.</summary>
     private static DateTimeOffset? FollowGate(IgDmSettings s, DateTimeOffset now) =>
