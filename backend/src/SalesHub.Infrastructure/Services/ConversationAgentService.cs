@@ -66,6 +66,7 @@ public class ConversationAgentService
     private readonly PersonHandoffService _handoff;
     private readonly InstagramMessengerClient _ig;
     private readonly MetaConversionQueue _metaConversions;
+    private readonly LeadLocalizer _localizer;
 
     public ConversationAgentService(
         ApplicationDbContext db, IEvolutionClient evo, GroqWhisperClient whisper,
@@ -75,9 +76,9 @@ public class ConversationAgentService
         TakeoverSignal takeover, IAdminAlerter alerter, SellerLineSender lineSender,
         ILogger<ConversationAgentService> log,
         PitchEngine pitch, ConversationFeedbackProvider feedback, PersonHandoffService handoff,
-        InstagramMessengerClient ig, MetaConversionQueue metaConversions)
+        InstagramMessengerClient ig, MetaConversionQueue metaConversions, LeadLocalizer localizer)
     {
-        _handoff = handoff; _ig = ig; _metaConversions = metaConversions;
+        _handoff = handoff; _ig = ig; _metaConversions = metaConversions; _localizer = localizer;
         _db = db; _evo = evo; _whisper = whisper; _suggestions = suggestions; _onboarding = onboarding;
         _scheduler = scheduler; _voiceNotes = voiceNotes; _renderer = renderer; _config = config;
         _takeover = takeover; _alerter = alerter; _lineSender = lineSender; _log = log;
@@ -287,6 +288,9 @@ public class ConversationAgentService
                 .ToListAsync(ct);
 
             var last = c.LastText;
+
+            // País del contacto (teléfono o "tengo un gimnasio en Uruguay"): precios, vos/tú y horarios salen según eso.
+            LeadCountry.Refresh(lead, thread.FirstOrDefault(m => m.Direction == MessageDirection.Inbound)?.Text);
 
             // Ráfaga = todo lo que el lead escribió desde nuestra última respuesta (o desde el
             // arranque si nunca respondimos). El onboarding busca el mail en TODA la ráfaga.
@@ -797,6 +801,7 @@ public class ConversationAgentService
             text = _renderer.RenderTemplate(text, lead, lead.Product, lead.Seller);
         text = text.Replace("{contacto}", string.Empty);
         text = StripBoludo(text);
+        text = await _localizer.ApplyAsync(lead, text, ct);
         var parts = text.Split("[NUEVO_MENSAJE]", StringSplitOptions.RemoveEmptyEntries)
             .Select(p => p.Trim()).Where(p => p.Length > 0).ToList();
         if (parts.Count == 0) return;
@@ -858,6 +863,7 @@ public class ConversationAgentService
     private async Task DeliverAsync(Lead lead, string text, LeadIntent intentForGate, string src, CancellationToken ct, bool forceAuto = false)
     {
         text = StripBoludo(text);
+        text = await _localizer.ApplyAsync(lead, text, ct);
         var autoGate = (forceAuto || lead.Product!.AutoPilot) && intentForGate != LeadIntent.NeedsHuman;
         // Relay: si el producto delega el transporte a la app, encolamos la respuesta (la app la
         // manda por su Evolution). Respetamos AutoPilot + needs_human; el cap/pacing lo aplica el

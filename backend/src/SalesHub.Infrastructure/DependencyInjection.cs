@@ -188,6 +188,7 @@ public static class DependencyInjection
         // Tono de conversación editable (global + override por producto) — base de estilo de
         // TODO lo que compone la IA (venta, nudges, soporte, asides). Cache 30s.
         services.AddSingleton<ToneProvider>();
+        services.AddSingleton<LeadLocalizer>();            // precios de GymHero y vos/tú según el país del contacto
         services.AddScoped<AiSuggestionService>();
 
         // Onboarding de ads multi-app (config por producto en onboarding_configs).

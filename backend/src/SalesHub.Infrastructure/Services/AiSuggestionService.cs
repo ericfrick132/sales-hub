@@ -41,7 +41,7 @@ public class AiSuggestionService
         if (thread.Count == 0) return null;
         var rulesBlock = await _rules.GetBlockAsync(product.ProductKey, ct);
         var tone = await _tone.GetToneAsync(product.ProductKey, ct);
-        var system = BuildSystemPrompt(product, rulesBlock, tone);
+        var system = BuildSystemPrompt(product, rulesBlock, tone) + LeadLocalizer.Prompt(lead);
         var conversation = BuildConversation(lead, thread, instruction: null);
         return await CompleteWithPriceGuardrailAsync(system, conversation, product, ct);
     }
@@ -55,7 +55,7 @@ public class AiSuggestionService
         if (thread.Count == 0) return null;
         var rulesBlock = await _rules.GetBlockAsync(product.ProductKey, ct);
         var tone = await _tone.GetToneAsync(product.ProductKey, ct);
-        var system = BuildSystemPrompt(product, rulesBlock, tone);
+        var system = BuildSystemPrompt(product, rulesBlock, tone) + LeadLocalizer.Prompt(lead);
         var hrs = Math.Max(1, (int)Math.Round(silentFor.TotalHours));
         var instruction =
             $"El lead venía hablando y se quedó callado hace ~{hrs} horas. Escribí un mensaje CORTO y " +
@@ -78,7 +78,7 @@ public class AiSuggestionService
         if (!_claude.IsConfigured || thread.Count == 0) return (null, 0);
         var rulesBlock = await _rules.GetBlockAsync(product.ProductKey, ct);
         var tone = await _tone.GetToneAsync(product.ProductKey, ct);
-        var system = BuildSystemPrompt(product, rulesBlock, tone);
+        var system = BuildSystemPrompt(product, rulesBlock, tone) + LeadLocalizer.Prompt(lead);
         var hrs = Math.Max(1, (int)Math.Round(silentFor.TotalHours));
         var instruction = neverReplied
             ? $"Le escribimos hace ~{hrs} horas y NUNCA respondió. DOS TAREAS:\n" +
@@ -187,7 +187,7 @@ public class AiSuggestionService
 
         var rulesBlock = await _rules.GetBlockAsync(product.ProductKey, ct);
         var tone = await _tone.GetToneAsync(product.ProductKey, ct);
-        var system = BuildSystemPrompt(product, rulesBlock, tone) + (extraContext ?? string.Empty) + MergedTaskInstruction;
+        var system = BuildSystemPrompt(product, rulesBlock, tone) + LeadLocalizer.Prompt(lead) + (extraContext ?? string.Empty) + MergedTaskInstruction;
         var conversation = BuildConversation(lead, thread, instruction: null);
 
         var raw = await _claude.CompleteAsync(system, conversation, "conversacion", ct);
@@ -220,7 +220,7 @@ public class AiSuggestionService
 
         var rulesBlock = await _rules.GetBlockAsync(product.ProductKey, ct);
         var tone = await _tone.GetToneAsync(product.ProductKey, ct);
-        var system = BuildSystemPrompt(product, rulesBlock, tone) + OnboardingAsideInstruction;
+        var system = BuildSystemPrompt(product, rulesBlock, tone) + LeadLocalizer.Prompt(lead) + OnboardingAsideInstruction;
         var conversation = BuildConversation(lead, thread, instruction: null);
 
         var reply = await _claude.CompleteAsync(system, conversation, "onboarding", ct);

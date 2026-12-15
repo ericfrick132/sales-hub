@@ -30,11 +30,12 @@ public class SandboxController : ControllerBase
     private readonly PersonHandoffService _handoff;
     private readonly IMessageRenderer _renderer;
     private readonly MetaAdsSyncService _metaAds;
+    private readonly LeadLocalizer _localizer;
 
     public SandboxController(ApplicationDbContext db, OnboardingService onboarding, IntentClassifier intents,
-        PersonHandoffService handoff, IMessageRenderer renderer, MetaAdsSyncService metaAds)
+        PersonHandoffService handoff, IMessageRenderer renderer, MetaAdsSyncService metaAds, LeadLocalizer localizer)
     {
-        _db = db; _onboarding = onboarding; _intents = intents; _handoff = handoff; _renderer = renderer; _metaAds = metaAds;
+        _db = db; _onboarding = onboarding; _intents = intents; _handoff = handoff; _renderer = renderer; _metaAds = metaAds; _localizer = localizer;
         _onboarding.DryRunBooking = true;
         _onboarding.DryRunProvision = true;
     }
@@ -51,7 +52,8 @@ public class SandboxController : ControllerBase
     /// Tengo una barbería y quiero ver cómo TurnosPro contesta mi WhatsApp"). Si coincide con un anuncio,
     /// el bot lo trata como lead de ese anuncio (rubro y ángulo). Vacío = el bot arranca solo.
     /// </param>
-    public record StartRequest(string ProductKey, string? LeadName, Overrides? Overrides, string? FirstMessage = null, string? AdId = null);
+    public record StartRequest(string ProductKey, string? LeadName, Overrides? Overrides, string? FirstMessage = null, string? AdId = null,
+        string? Country = null);
     public record MessageRequest(string Text, Overrides? Overrides);
 
     public record BotTurn(List<string> Messages, string? IntentKey, bool? Confident, string? Decision, string? Handoff,
@@ -75,6 +77,8 @@ public class SandboxController : ControllerBase
             ProductKey = product.ProductKey,
             Name = string.IsNullOrWhiteSpace(req.LeadName) ? "prueba bot" : req.LeadName.Trim(),
             Source = LeadSource.WhatsAppAd,
+            // País del contacto de prueba ("UY", "MX", "CL"): el turno sale con sus precios, vos/tú y horarios.
+            Country = req.Country is { Length: > 0 } pais && LeadCountry.Known.ContainsKey(pais.ToUpperInvariant()) ? pais.ToUpperInvariant() : "AR",
             AdId = ad?.AdId,
             AdTitle = ad?.Name,
             Status = LeadStatus.Replied,        // no New: el reparto automático no lo toma
@@ -203,6 +207,8 @@ public class SandboxController : ControllerBase
         }
 
         if (ob.Notify is not null) decision += $" · aviso a la persona (el bot sigue): {ob.Notify}";
+        // Igual que el envío real: precios, vos/tú y horarios según el país del contacto.
+        for (var i = 0; i < parts.Count; i++) parts[i] = await _localizer.ApplyAsync(lead, parts[i], ct);
         var now = DateTimeOffset.UtcNow;
         foreach (var p in parts)
         {
