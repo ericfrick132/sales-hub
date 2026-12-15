@@ -371,6 +371,14 @@ public class IgDmController : ControllerBase
         return null;
     }
 
+    /// <summary>
+    /// Follows de hoy hechos por la cola (no los que salieron junto con un DM en la misma visita: con la cola prendida
+    /// el DM va a seguidos de antes de hoy, así que un seguido de hoy con DM de hoy es de esa visita).
+    /// </summary>
+    private Task<int> QueueFollowsTodayAsync(string productKey, DateTimeOffset dayStart, CancellationToken ct) =>
+        _db.Leads.CountAsync(l => l.ProductKey == productKey && l.IgFollowedAt >= dayStart && l.IgFollowStatus == "followed"
+            && !(l.IgDmSentAt >= dayStart), ct);
+
     /// <summary>Con la cola de follow prendida, el DM va solo a los que la cuenta siguió antes de hoy.</summary>
     private static DateTimeOffset? FollowGate(IgDmSettings s, DateTimeOffset now) =>
         s.FollowCap > 0 ? IgOutreachPlan.ArDayStart(now) : null;
@@ -387,7 +395,7 @@ public class IgDmController : ControllerBase
         if (local.Hour < s.FollowFromHour || local.Hour >= s.FollowToHour) return false;
         var dayStart = IgOutreachPlan.ArDayStart(now);
         var cap = IgOutreachPlan.IsThrottled(s, now) ? (s.FollowCap + 1) / 2 : s.FollowCap;
-        if (await _db.Leads.CountAsync(l => l.ProductKey == s.ProductKey && l.IgFollowedAt >= dayStart && l.IgFollowStatus == "followed", ct) >= cap)
+        if (await QueueFollowsTodayAsync(s.ProductKey, dayStart, ct) >= cap)
             return false;
         var claimCutoff = now.AddMinutes(-15);
         return await SalesHub.Infrastructure.Services.Outbound.OutboundService.InstagramDmQueue(_db, s.ProductKey)
@@ -423,7 +431,7 @@ public class IgDmController : ControllerBase
         if (s.NextFollowAt > now) return Wait((s.NextFollowAt.Value - now).TotalSeconds, "Pausa entre follows");
         var dayStart = IgOutreachPlan.ArDayStart(now);
         var cap = IgOutreachPlan.IsThrottled(s, now) ? (s.FollowCap + 1) / 2 : s.FollowCap;
-        if (await _db.Leads.CountAsync(l => l.ProductKey == s.ProductKey && l.IgFollowedAt >= dayStart && l.IgFollowStatus == "followed", ct) >= cap)
+        if (await QueueFollowsTodayAsync(s.ProductKey, dayStart, ct) >= cap)
             return Wait(3600, $"Tope de follows del día ({cap})");
 
         var claimCutoff = now.AddMinutes(-15);
