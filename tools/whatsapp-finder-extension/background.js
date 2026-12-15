@@ -1065,10 +1065,10 @@ async function dmStep(s) {
     heartbeat();
     return rec.ok ? rand(40_000, 90_000) : 10 * 60_000;
   }
+  // Las cuentas a las que no pudo entrar (clave, código) van en skip: sales-hub propone otra.
+  const skip = Object.entries(s.switchBlocked || {}).filter(([, b]) => b && Date.now() < b.until).map(([a]) => a);
   let next;
   try {
-    // Las cuentas a las que no pudo entrar (clave, código) van en skip: sales-hub propone otra.
-    const skip = Object.entries(s.switchBlocked || {}).filter(([, b]) => b && Date.now() < b.until).map(([a]) => a);
     const r = await fetch(`${DM_API}/next?account=${encodeURIComponent(me)}${skip.length ? `&skip=${encodeURIComponent(skip.join(','))}` : ''}`,
       { headers: { 'X-Audience-Key': s.apiKey } });
     if (!r.ok) { await setState({ dmStatus: `sales-hub respondió ${r.status}` }); return 15 * 60_000; }
@@ -1079,7 +1079,11 @@ async function dmStep(s) {
     if (next?.switchTo) {
       const switched = await autoSwitch(String(next.switchTo).toLowerCase(), me);
       heartbeat();
-      return switched ? rand(40_000, 90_000) : Math.min(next?.waitSeconds || 600, 900) * 1000;
+      if (switched) return rand(40_000, 90_000);
+      // No pudo entrar a esa cuenta: ya quedó en skip, así que pregunta enseguida por la que sigue.
+      const b = (await getState()).switchBlocked?.[String(next.switchTo).toLowerCase()];
+      if (b && Date.now() < b.until && !skip.includes(String(next.switchTo).toLowerCase())) return 45_000;
+      return Math.min(next?.waitSeconds || 600, 120) * 1000;
     }
     await setState({ dmStatus: next?.reason || 'nada para mandar' });
     // Máximo 2 min: las cuentas trabajan por turnos de una hora y el de la siguiente tiene que arrancar en punto.
