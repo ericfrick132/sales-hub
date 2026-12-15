@@ -646,6 +646,12 @@ async function heartbeat() {
     st.pausedByUser = false;
   }
   if (!st.running && !st.pausedByUser) await ensureRunning();
+  // Las colas de DM y de follow se reprograman solas al terminar cada paso: si el service worker se cortó en el medio,
+  // la alarma no vuelve. El latido (cada 2 min, fijo) la rearma (15/12: la de follow no corrió en toda la tarde).
+  if (st.running) {
+    if (!(await chrome.alarms.get(DM_ALARM))) await dmSchedule(30_000);
+    if (!(await chrome.alarms.get(FOLLOW_ALARM))) await followSchedule(45_000);
+  }
   await watchdog();
   const s = await getState();
   if (!s.apiKey) return;
@@ -1033,6 +1039,7 @@ async function dmSchedule(ms) {
 }
 
 async function dmTick() {
+  await dmSchedule(12 * 60_000); // por si el paso se corta: se pisa al terminar
   const s = await getState();
   if (!s.apiKey || !s.running) return dmSchedule(15 * 60_000);
   // La pestaña de Instagram es una sola: se toma antes de pedir el DM (sales-hub reserva el lead 15 min).
@@ -1387,6 +1394,7 @@ async function followSchedule(ms) {
 }
 
 async function followTick() {
+  await followSchedule(12 * 60_000); // por si el paso se corta: se pisa al terminar
   const s = await getState();
   if (!s.apiKey || !s.running) return followSchedule(15 * 60_000);
   if (Date.now() < s.dmHoldUntil) return followSchedule(30 * 60_000);
