@@ -1067,7 +1067,10 @@ async function dmStep(s) {
   }
   let next;
   try {
-    const r = await fetch(`${DM_API}/next?account=${encodeURIComponent(me)}`, { headers: { 'X-Audience-Key': s.apiKey } });
+    // Las cuentas a las que no pudo entrar (clave, código) van en skip: sales-hub propone otra.
+    const skip = Object.entries(s.switchBlocked || {}).filter(([, b]) => b && Date.now() < b.until).map(([a]) => a);
+    const r = await fetch(`${DM_API}/next?account=${encodeURIComponent(me)}${skip.length ? `&skip=${encodeURIComponent(skip.join(','))}` : ''}`,
+      { headers: { 'X-Audience-Key': s.apiKey } });
     if (!r.ok) { await setState({ dmStatus: `sales-hub respondió ${r.status}` }); return 15 * 60_000; }
     next = await r.json();
   } catch { return 10 * 60_000; }

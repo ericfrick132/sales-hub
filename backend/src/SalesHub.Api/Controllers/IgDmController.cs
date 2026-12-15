@@ -230,10 +230,13 @@ public class IgDmController : ControllerBase
     /// </summary>
     [HttpGet("next")]
     [AllowAnonymous]
-    public async Task<ActionResult<NextDm>> Next([FromQuery] string account, CancellationToken ct)
+    public async Task<ActionResult<NextDm>> Next([FromQuery] string account, [FromQuery] string? skip, CancellationToken ct)
     {
         if (!CallerOk()) return Unauthorized();
         var acct = Norm(account);
+        // Cuentas a las que la extensión no pudo cambiar (piden clave o código): no se las propone, si no se queda
+        // esperando ahí y las demás no trabajan (15/12: @efcloudtech pedía clave).
+        var skipSet = (skip ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(Norm).ToHashSet();
         if (acct.Length == 0) return BadRequest(new { error = "Falta la cuenta" });
         var now = DateTimeOffset.UtcNow;
         var local = IgOutreachPlan.ArLocal(now);
@@ -242,11 +245,11 @@ public class IgDmController : ControllerBase
         var settings = (await _db.IgDmSettings.Where(s => s.Enabled).ToListAsync(ct))
             .Where(s => Norm(_coordinator.AccountOf(s)) == acct).ToList();
         if (settings.Count == 0)
-            return await WithSwitchAsync(new NextDm(null, null, null, null, 600, $"@{acct} no tiene DMs prendidos en SalesHub"), acct, now, ct);
+            return await WithSwitchAsync(new NextDm(null, null, null, null, 600, $"@{acct} no tiene DMs prendidos en SalesHub"), acct, now, ct, skipSet);
         // Las apps que mandan desde un celular no le dan nada a la extensión: si no, saldrían dos DMs.
         settings = settings.Where(s => s.Sender != IgDmSettings.SenderDevice).ToList();
         if (settings.Count == 0)
-            return await WithSwitchAsync(new NextDm(null, null, null, null, 900, $"@{acct} manda desde el celular, no desde la extensión"), acct, now, ct);
+            return await WithSwitchAsync(new NextDm(null, null, null, null, 900, $"@{acct} manda desde el celular, no desde la extensión"), acct, now, ct, skipSet);
 
         NextDm? best = null;
         foreach (var s in settings)
@@ -311,7 +314,7 @@ public class IgDmController : ControllerBase
             }
             if (best is null || candidate.WaitSeconds < best.WaitSeconds) best = candidate;
         }
-        return await WithSwitchAsync(best!, acct, now, ct);
+        return await WithSwitchAsync(best!, acct, now, ct, skipSet);
     }
 
     /// <summary>
@@ -320,14 +323,15 @@ public class IgDmController : ControllerBase
     /// cuenta tiene que ser autónomo para cambiar de cuenta"; los DMs de @turnos.pro estuvieron 5 días sin salir
     /// porque el Chrome había quedado en @playcrew.app).
     /// </summary>
-    private async Task<NextDm> WithSwitchAsync(NextDm next, string acct, DateTimeOffset now, CancellationToken ct)
+    private async Task<NextDm> WithSwitchAsync(NextDm next, string acct, DateTimeOffset now, CancellationToken ct,
+        IReadOnlySet<string>? skip = null)
     {
         // La cuenta activa todavía tiene follows para hoy en su franja: se queda hasta terminarlos (sin contar la pausa
         // entre follows; si no, cambiaría de cuenta entre uno y otro, y cada cambio arriesga que Instagram pida clave).
         var mine = (await _db.IgDmSettings.AsNoTracking().Where(x => x.Enabled).ToListAsync(ct))
             .FirstOrDefault(x => x.Sender != IgDmSettings.SenderDevice && Norm(_coordinator.AccountOf(x)) == acct);
         if (mine is not null && await FollowReadyAsync(mine, now, ct, ignoreGap: true)) return next;
-        var other = await AccountWithDmReadyAsync(acct, now, ct);
+        var other = await AccountWithDmReadyAsync(acct, now, ct, skip);
         return other is null ? next : next with { SwitchTo = other, Reason = $"{next.Reason} · hay DMs listos en @{other}" };
     }
 
@@ -337,7 +341,8 @@ public class IgDmController : ControllerBase
     /// reserva nada: el lead se reserva recién cuando la extensión pregunta desde esa cuenta. Si hay varias, la que
     /// hace más que no manda.
     /// </summary>
-    private async Task<string?> AccountWithDmReadyAsync(string except, DateTimeOffset now, CancellationToken ct)
+    private async Task<string?> AccountWithDmReadyAsync(string except, DateTimeOffset now, CancellationToken ct,
+        IReadOnlySet<string>? skip = null)
     {
         var local = IgOutreachPlan.ArLocal(now);
         var dayStart = IgOutreachPlan.ArDayStart(now);
@@ -348,7 +353,7 @@ public class IgDmController : ControllerBase
         foreach (var s in candidates)
         {
             var account = Norm(_coordinator.AccountOf(s));
-            if (account.Length == 0 || account == except) continue;
+            if (account.Length == 0 || account == except || skip?.Contains(account) == true) continue;
             if (s.PausedUntil > now || s.NextAllowedAt > now) continue;
             if (local.Hour < s.FromHour || local.Hour >= s.ToHour) continue;
             var sentToday = await _db.Leads.CountAsync(l => l.ProductKey == s.ProductKey && l.IgDmSentAt >= dayStart, ct);
@@ -365,7 +370,7 @@ public class IgDmController : ControllerBase
         foreach (var s in candidates)
         {
             var account = Norm(_coordinator.AccountOf(s));
-            if (account.Length == 0 || account == except) continue;
+            if (account.Length == 0 || account == except || skip?.Contains(account) == true) continue;
             if (await FollowReadyAsync(s, now, ct)) return account;
         }
         return null;
