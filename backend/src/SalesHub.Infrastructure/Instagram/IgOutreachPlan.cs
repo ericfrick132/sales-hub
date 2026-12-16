@@ -183,13 +183,17 @@ public static partial class IgOutreachPlan
 
     public static bool ExtensionFollowers(IgDmSettings s) => s.FollowersEnabled && s.Sender != IgDmSettings.SenderDevice;
 
-    /// <summary>¿Toca leer la lista de seguidores desde la extensión? (en el horario de los DMs y sin pausa).</summary>
-    public static bool FollowerScanDue(IgDmSettings s, DateTimeOffset now)
+    /// <summary>¿La extensión puede trabajar ahora con los seguidores nuevos? (prendido, sin pausa y en su franja).</summary>
+    public static bool FollowersOpen(IgDmSettings s, DateTimeOffset now)
     {
-        if (!ExtensionFollowers(s) || s.PausedUntil > now || s.NextFollowerScanAt > now) return false;
+        if (!ExtensionFollowers(s) || s.PausedUntil > now) return false;
         var hour = ArLocal(now).Hour;
-        return hour >= s.FromHour && hour < s.ToHour;
+        return hour >= s.FollowerFromHour && hour < s.FollowerToHour;
     }
+
+    /// <summary>¿Toca leer la lista de seguidores desde la extensión?</summary>
+    public static bool FollowerScanDue(IgDmSettings s, DateTimeOffset now) =>
+        FollowersOpen(s, now) && !(s.NextFollowerScanAt > now);
 
     /// <summary>La próxima lectura es la foto inicial: nunca se tomó o quedó vieja.</summary>
     public static bool NeedsBaseline(IgDmSettings s, DateTimeOffset now) =>

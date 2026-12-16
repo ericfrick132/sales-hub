@@ -110,6 +110,13 @@ public class IgDmSettings
     /// <summary>Techo de pantallas por lectura (unos 5 minutos de celular): más abajo no se llega.</summary>
     public const int MaxFollowerScanSwipes = 60;
 
+    /// <summary>
+    /// Extensión: franja de los seguidores nuevos (leer la lista y darles la bienvenida), hora Argentina: [desde, hasta).
+    /// Va aparte de la de los DMs en frío, que es un turno de una hora por cuenta.
+    /// </summary>
+    public int FollowerFromHour { get; set; } = 12;
+    public int FollowerToHour { get; set; } = 20;
+
     /// <summary>Extensión: cuándo toca volver a leer la lista de seguidores.</summary>
     public DateTimeOffset? NextFollowerScanAt { get; set; }
 

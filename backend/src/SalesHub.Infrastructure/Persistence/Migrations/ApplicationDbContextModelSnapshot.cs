@@ -2018,6 +2018,12 @@ namespace SalesHub.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(4000)")
                         .HasColumnName("follower_exclude");
 
+                    b.Property<int>("FollowerFromHour")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(12)
+                        .HasColumnName("follower_from_hour");
+
                     b.Property<string>("FollowerRamp")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")
@@ -2043,6 +2049,12 @@ namespace SalesHub.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasDefaultValue("")
                         .HasColumnName("follower_template");
+
+                    b.Property<int>("FollowerToHour")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(20)
+                        .HasColumnName("follower_to_hour");
 
                     b.Property<bool>("FollowersEnabled")
                         .HasColumnType("boolean")

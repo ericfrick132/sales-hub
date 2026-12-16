@@ -59,7 +59,8 @@ public class IgDmController : ControllerBase
         // Qué le contestamos al celular la última vez que preguntó por Instagram.
         DateTimeOffset? DeviceAskedAt, string? DeviceStatus, string? DeviceAppVersion,
         // Cola de follow.
-        int FollowCap, int FollowedToday, DateTimeOffset? FollowBlockedUntil, int FollowFromHour, int FollowToHour);
+        int FollowCap, int FollowedToday, DateTimeOffset? FollowBlockedUntil, int FollowFromHour, int FollowToHour,
+        int FollowerFromHour, int FollowerToHour);
 
     [HttpGet("settings")]
     public async Task<ActionResult<List<SettingsDto>>> GetSettings(CancellationToken ct)
@@ -106,7 +107,7 @@ public class IgDmController : ControllerBase
                 IgOutreachPlan.FollowerCapToday(s, now), followerSent, f?.Pending ?? 0, f?.Total ?? 0, s.FollowerScanAt,
                 device?.At, device?.Text, device?.AppVersion,
                 s.FollowCap, followed.GetValueOrDefault(p.ProductKey), s.FollowBlockedUntil > now ? s.FollowBlockedUntil : null,
-                s.FollowFromHour, s.FollowToHour);
+                s.FollowFromHour, s.FollowToHour, s.FollowerFromHour, s.FollowerToHour);
         }).ToList();
     }
 
@@ -119,7 +120,8 @@ public class IgDmController : ControllerBase
         int FromHour, int ToHour, string? Template, bool ClearPause = false,
         string? Sender = null, Guid? DeviceId = null, string? ColdRamp = null, bool RestartRamp = false,
         bool FollowersEnabled = false, string? FollowerRamp = null, string? FollowerTemplate = null, string? FollowerExclude = null,
-        int? FollowCap = null, int? FollowFromHour = null, int? FollowToHour = null);
+        int? FollowCap = null, int? FollowFromHour = null, int? FollowToHour = null,
+        int? FollowerFromHour = null, int? FollowerToHour = null);
 
     [HttpPut("settings/{productKey}")]
     public async Task<IActionResult> SaveSettings(string productKey, [FromBody] SaveSettingsRequest r, CancellationToken ct)
@@ -153,6 +155,13 @@ public class IgDmController : ControllerBase
                 return BadRequest(new { error = "Horario de follows inválido: el 'desde' tiene que ser menor que el 'hasta'" });
             s.FollowFromHour = ff;
             s.FollowToHour = ft;
+        }
+        if (r.FollowerFromHour is { } nf && r.FollowerToHour is { } nt)
+        {
+            if (nf is < 0 or > 23 || nt is < 1 or > 24 || nf >= nt)
+                return BadRequest(new { error = "Horario de bienvenidas inválido: el 'desde' tiene que ser menor que el 'hasta'" });
+            s.FollowerFromHour = nf;
+            s.FollowerToHour = nt;
         }
 
         if (r.Sender is not null)
@@ -273,20 +282,19 @@ public class IgDmController : ControllerBase
             NextDm candidate;
             if (s.PausedUntil > now)
                 candidate = Wait(s.PausedUntil.Value, $"Pausado: {s.PausedReason}");
+            // Seguidores nuevos: con su propia franja y tope, aparte del turno de los DMs en frío. En la misma visita los
+            // sigue de vuelta. La pausa entre mensajes es una sola para los dos.
+            else if (!(s.NextAllowedAt > now) && await _coordinator.ClaimFollowerAsync(s, now, ct) is { } fresh)
+                return new NextDm(fresh.Follower.Id, fresh.Follower.Username, fresh.Text, s.ProductKey, 0, null,
+                    Follow: !(s.FollowBlockedUntil > now), Kind: KindFollower);
             else if (local.Hour < s.FromHour)
                 candidate = Wait(AtHour(0, s.FromHour), $"Fuera de horario (manda de {s.FromHour} a {s.ToHour} h)");
             else if (local.Hour >= s.ToHour)
                 candidate = Wait(AtHour(1, s.FromHour), $"Fuera de horario (manda de {s.FromHour} a {s.ToHour} h)");
-            else if (coldSent >= cap && !await _coordinator.FollowerDmReadyAsync(s, now, ct))
+            else if (coldSent >= cap)
                 candidate = Wait(AtHour(1, s.FromHour), $"Tope del día alcanzado ({cap})");
             else if (s.NextAllowedAt > now)
                 candidate = Wait(s.NextAllowedAt.Value, "Pausa entre DMs");
-            // Seguidores nuevos primero: recién nos siguieron. Tienen su propio tope; en la misma visita los sigue de vuelta.
-            else if (await _coordinator.ClaimFollowerAsync(s, now, ct) is { } fresh)
-                return new NextDm(fresh.Follower.Id, fresh.Follower.Username, fresh.Text, s.ProductKey, 0, null,
-                    Follow: !(s.FollowBlockedUntil > now), Kind: KindFollower);
-            else if (coldSent >= cap)
-                candidate = Wait(AtHour(1, s.FromHour), $"Tope del día alcanzado ({cap})");
             else
             {
                 var claimCutoff = now.AddMinutes(-15);
@@ -373,8 +381,8 @@ public class IgDmController : ControllerBase
             var account = Norm(_coordinator.AccountOf(s));
             if (account.Length == 0 || account == except || skip?.Contains(account) == true) continue;
             if (s.PausedUntil > now || s.NextAllowedAt > now) continue;
-            if (local.Hour < s.FromHour || local.Hour >= s.ToHour) continue;
             if (await _coordinator.FollowerDmReadyAsync(s, now, ct)) return account;
+            if (local.Hour < s.FromHour || local.Hour >= s.ToHour) continue;
             var (coldSent, _) = await _coordinator.SentTodayAsync(s.ProductKey, dayStart, ct);
             if (coldSent >= IgOutreachPlan.ColdCapToday(s, now)) continue;
 

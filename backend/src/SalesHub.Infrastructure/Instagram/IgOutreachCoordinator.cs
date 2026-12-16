@@ -317,7 +317,7 @@ public class IgOutreachCoordinator
     /// <summary>¿Hay un seguidor nuevo para escribirle hoy, sin contar la pausa entre DMs? No reserva nada.</summary>
     public async Task<bool> FollowerDmReadyAsync(IgDmSettings s, DateTimeOffset now, CancellationToken ct)
     {
-        if (!IgOutreachPlan.ExtensionFollowers(s) || string.IsNullOrWhiteSpace(s.FollowerTemplate)) return false;
+        if (!IgOutreachPlan.FollowersOpen(s, now) || string.IsNullOrWhiteSpace(s.FollowerTemplate)) return false;
         var cap = IgOutreachPlan.FollowerCapToday(s, now);
         if (cap <= 0) return false;
         var (_, sent) = await SentTodayAsync(s.ProductKey, IgOutreachPlan.ArDayStart(now), ct);

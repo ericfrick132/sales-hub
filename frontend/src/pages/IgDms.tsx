@@ -20,7 +20,7 @@ type Settings = {
   // Seguidores: con celular, toda la lista; con la extensión, solo los nuevos.
   followersEnabled: boolean; followerRamp?: string | null; followerTemplate: string; followerExclude?: string | null;
   followerCapToday: number; followerSentToday: number; followersPending: number; followersTotal: number;
-  followerScanAt?: string | null;
+  followerScanAt?: string | null; followerFromHour: number; followerToHour: number;
   // Qué le contestó SalesHub al celular la última vez que preguntó por Instagram.
   deviceAskedAt?: string | null; deviceStatus?: string | null; deviceAppVersion?: string | null;
 };
@@ -31,6 +31,7 @@ type Draft = {
   fromHour: number; toHour: number; template: string;
   sender: Sender; deviceId: string; coldRamp: string;
   followersEnabled: boolean; followerRamp: string; followerTemplate: string; followerExclude: string;
+  followerFromHour: number; followerToHour: number;
 };
 
 type Device = { id: string; name: string; status: string; appVersion?: string | null };
@@ -45,7 +46,7 @@ const draftOf = (s: Settings): Draft => ({
   minGapMinutes: s.minGapMinutes, maxGapMinutes: s.maxGapMinutes, fromHour: s.fromHour, toHour: s.toHour,
   template: s.template, sender: s.sender, deviceId: s.deviceId ?? '', coldRamp: s.coldRamp ?? '',
   followersEnabled: s.followersEnabled, followerRamp: s.followerRamp ?? '', followerTemplate: s.followerTemplate,
-  followerExclude: s.followerExclude ?? '',
+  followerExclude: s.followerExclude ?? '', followerFromHour: s.followerFromHour, followerToHour: s.followerToHour,
 });
 
 const PRESETS = [
@@ -194,6 +195,7 @@ function AppCard({ s, devices }: { s: Settings; devices: Device[] }) {
         coldRamp: next.coldRamp, restartRamp: !!extra.restartRamp,
         followersEnabled: next.followersEnabled,
         followerRamp: next.followerRamp, followerTemplate: next.followerTemplate, followerExclude: next.followerExclude,
+        followerFromHour: next.followerFromHour, followerToHour: next.followerToHour,
       });
       toast.success('Guardado');
       qc.invalidateQueries({ queryKey: ['ig-dm-settings'] });
@@ -356,7 +358,7 @@ function AppCard({ s, devices }: { s: Settings; devices: Device[] }) {
             <div className="text-xs text-slate-500">
               {byDevice
                 ? 'El celular lee la lista de seguidores de la cuenta y les escribe, los más nuevos primero.'
-                : 'Cada 3 horas, dentro del horario, mira quién nos empezó a seguir: lo sigue de vuelta y le escribe. A los que ya nos seguían al prenderlo no les manda nada, y saltea los perfiles vacíos (cuentas falsas). Necesita la extensión 1.21 o más nueva.'}
+                : 'Cada 3 horas, dentro de su propio horario, mira quién nos empezó a seguir: lo sigue de vuelta y le escribe. A los que ya nos seguían al prenderlo no les manda nada, y saltea los perfiles vacíos (cuentas falsas). Necesita la extensión 1.21 o más nueva.'}
               {' '}No les escribe a clientes, a quien ya tiene una charla con nosotros ni a quien ya recibió un DM.
             </div>
           </div>
@@ -365,6 +367,12 @@ function AppCard({ s, devices }: { s: Settings; devices: Device[] }) {
         </div>
         {d.followersEnabled && (
           <>
+            {!byDevice && (
+              <div className="flex flex-wrap gap-x-3 text-xs">
+                <div className="w-32"><NumField label="Bienvenidas desde (h)" value={d.followerFromHour} min={0} max={23} onChange={(v) => set('followerFromHour', v)} /></div>
+                <div className="w-32"><NumField label="Bienvenidas hasta (h)" value={d.followerToHour} min={1} max={24} onChange={(v) => set('followerToHour', v)} /></div>
+              </div>
+            )}
             <RampField label="Rampa a seguidores: DMs por día en la semana 1, 2, 3…" value={d.followerRamp} options={FOLLOWER_RAMPS}
               placeholder="ej. 20, 40, 50, 60" onChange={(v) => set('followerRamp', v)} />
             <TemplateField
