@@ -11,8 +11,8 @@ namespace SalesHub.Infrastructure.Services;
 /// Cierra el circuito anuncio → demo → cuenta → pago (Eric, 16/12/2026):
 ///  1. Le busca a cada cuenta de las apps su contacto en sales-hub, por teléfono o mail. Las apps casi nunca guardan el
 ///     anuncio en el alta (GymHero: 3 de 55), y el contacto sí lo tiene.
-///  2. Deduce cómo terminó cada demo con lo que ya está escrito: abrió la cuenta, le mandaron la invitación después de la
-///     llamada, o pidió cambiar el horario. Lo que no se puede saber queda sin clasificar para que lo marque una persona
+///  2. Deduce cómo terminó cada demo con lo que ya está registrado: quién entró al Meet, si abrió la cuenta, si le
+///     mandaron la invitación después de la llamada, o si pidió cambiar el horario. Lo que no se puede saber queda sin clasificar para que lo marque una persona
 ///     en CRM → Demos. Lo que marcó una persona no se pisa nunca.
 /// </summary>
 public class DemoOutcomeService
@@ -38,11 +38,12 @@ public class DemoOutcomeService
 
     private readonly ApplicationDbContext _db;
     private readonly MetaConversionQueue _meta;
+    private readonly GoogleCalendarClient _calendar;
     private readonly ILogger<DemoOutcomeService> _log;
 
-    public DemoOutcomeService(ApplicationDbContext db, MetaConversionQueue meta, ILogger<DemoOutcomeService> log)
+    public DemoOutcomeService(ApplicationDbContext db, MetaConversionQueue meta, GoogleCalendarClient calendar, ILogger<DemoOutcomeService> log)
     {
-        _db = db; _meta = meta; _log = log;
+        _db = db; _meta = meta; _calendar = calendar; _log = log;
     }
 
     public async Task RunAsync(CancellationToken ct)
@@ -130,13 +131,14 @@ public class DemoOutcomeService
                 .Where(m => ids.Contains(m.LeadId) && m.Timestamp > since)
                 .Select(m => new { m.LeadId, m.Direction, m.Text, m.Timestamp }).ToListAsync(ct))
             .ToLookup(m => m.LeadId);
+        var meets = await MeetsAsync(leads, now, ct);
 
         var n = 0;
         foreach (var l in leads)
         {
             var at = l.DemoScheduledAt!.Value;
             var msgs = messages[l.Id].Select(m => (Inbound: m.Direction == MessageDirection.Inbound, Text: m.Text ?? "", At: m.Timestamp)).ToList();
-            var (outcome, note) = Infer(at, tenants[l.Id].ToList(), msgs);
+            var (outcome, note) = Infer(at, tenants[l.Id].ToList(), msgs, meets.GetValueOrDefault(l.Id));
             if (outcome is null || outcome == l.DemoOutcome) continue;
             l.DemoOutcome = outcome; l.DemoOutcomeNote = note; l.DemoOutcomeBy = "auto"; l.DemoOutcomeAt = now;
             n++;
@@ -146,17 +148,82 @@ public class DemoOutcomeService
         return n;
     }
 
+    /// <summary>Minutos en el Meet: del contacto, de los nuestros, y de los dos a la vez.</summary>
+    public record Meet(int Guest, int Team, int Together);
+
+    private static readonly Regex TeamNameRx = new(@"^(eric( n\w*)? frick|mateo zanone)\b", Rx);
+
+    /// <summary>
+    /// Asistencia real de las demos con Meet. El link es uno por contacto, así que quien aparece en las salas de varios
+    /// contactos es del equipo (Mateo entra con otra cuenta de Google, no con la invitada). Para reconocerlo se leen todas
+    /// las demos del último mes, que es lo que guarda Google, y solo si queda alguna sin clasificar.
+    /// </summary>
+    private async Task<Dictionary<Guid, Meet>> MeetsAsync(IReadOnlyList<Lead> open, DateTimeOffset now, CancellationToken ct)
+    {
+        var none = new Dictionary<Guid, Meet>();
+        var since = now.AddDays(-30);
+        if (!open.Any(l => l.DemoMeetUrl != null && l.DemoScheduledAt > since) || !await _calendar.IsConnectedAsync(ct)) return none;
+        var settings = await _calendar.GetSettingsAsync(ct);
+        var demos = await _db.Leads.AsNoTracking()
+            .Where(l => l.DemoMeetUrl != null && l.DemoScheduledAt > since && l.DemoScheduledAt < now.AddHours(-1))
+            .Select(l => new { l.Id, Url = l.DemoMeetUrl!, At = l.DemoScheduledAt!.Value }).ToListAsync(ct);
+        var byLead = new Dictionary<Guid, List<GoogleCalendarClient.MeetGuest>>();
+        foreach (var d in demos)
+        {
+            var (allowed, guests) = await _calendar.AttendanceAsync(settings, d.Url, d.At.AddHours(-1), d.At.AddHours(30), ct);
+            if (!allowed)
+            {
+                _log.LogInformation("Demos: falta el permiso de asistencia del Meet (Onboarding de apps → Reconectar)");
+                return none;
+            }
+            if (guests is { Count: > 0 }) byLead[d.Id] = guests;
+        }
+        return Attendance(byLead);
+    }
+
+    /// <summary>Separa a los nuestros de los contactos y suma minutos, sin base de datos ni red.</summary>
+    public static Dictionary<Guid, Meet> Attendance(IReadOnlyDictionary<Guid, List<GoogleCalendarClient.MeetGuest>> byLead)
+    {
+        // Sin sesión de Google solo hay un nombre escrito a mano: dos "Juan" pueden ser dos contactos, tres ya no.
+        var team = byLead.SelectMany(kv => kv.Value.Select(g => (g.Key, g.SignedIn, Lead: kv.Key))).Distinct()
+            .GroupBy(x => (x.Key, x.SignedIn)).Where(g => g.Count() >= (g.Key.SignedIn ? 2 : 3)).Select(g => g.Key).ToHashSet();
+        bool Ours(GoogleCalendarClient.MeetGuest g) => team.Contains((g.Key, g.SignedIn)) || TeamNameRx.IsMatch(g.Name.Trim());
+        return byLead.ToDictionary(kv => kv.Key, kv =>
+        {
+            var ours = kv.Value.Where(Ours).ToList();
+            var theirs = kv.Value.Where(g => !Ours(g)).ToList();
+            return new Meet(Minutes(theirs, null), Minutes(ours, null), Minutes(theirs, ours));
+        });
+
+        // Minutos con al menos uno de "a" adentro (y, si se pasa "b", también uno de "b"), sin contar dos veces.
+        static int Minutes(List<GoogleCalendarClient.MeetGuest> a, List<GoogleCalendarClient.MeetGuest>? b)
+        {
+            var cuts = a.Concat(b ?? new()).SelectMany(g => new[] { g.From, g.To }).Distinct().OrderBy(x => x).ToList();
+            var total = TimeSpan.Zero;
+            for (var i = 1; i < cuts.Count; i++)
+            {
+                bool In(List<GoogleCalendarClient.MeetGuest> l) => l.Any(g => g.From <= cuts[i - 1] && g.To >= cuts[i]);
+                if (In(a) && (b is null || In(b))) total += cuts[i] - cuts[i - 1];
+            }
+            return (int)Math.Round(total.TotalMinutes);
+        }
+    }
+
     /// <summary>La regla, sin base de datos. Primero lo que prueba que la demo se hizo; pedir otro horario, al final.</summary>
     public static (string? Outcome, string? Note) Infer(DateTimeOffset demoAt, IReadOnlyList<AppTenant> tenants,
-        IReadOnlyList<(bool Inbound, string Text, DateTimeOffset At)> messages)
+        IReadOnlyList<(bool Inbound, string Text, DateTimeOffset At)> messages, Meet? meet = null)
     {
         static string Day(DateTimeOffset d) => d.ToOffset(TimeSpan.FromHours(-3)).ToString("dd/MM");
+        if (meet is { Together: >= 2 }) return (Came, $"Estuvo {meet.Together} min en la llamada");
+        if (meet is { Guest: >= 2 }) return (Came, $"Entró {meet.Guest} min a la llamada y no se cruzó con nadie nuestro");
         var opened = tenants.Where(t => t.CreatedAt >= demoAt.AddHours(-1)).OrderBy(t => t.CreatedAt).FirstOrDefault();
         if (opened is not null) return (Came, $"Abrió su cuenta el {Day(opened.CreatedAt!.Value)}");
         var after = messages.FirstOrDefault(m => !m.Inbound && m.At > demoAt.AddMinutes(10) && m.At < demoAt.AddHours(6) && ClosedCallRx.IsMatch(m.Text));
         if (after.Text is not null) return (Came, "Después de la llamada le mandaron los datos para empezar");
         var moved = messages.FirstOrDefault(m => m.Inbound && m.At > demoAt.AddHours(-24) && m.At < demoAt.AddHours(30) && MovedRx.IsMatch(m.Text));
         if (moved.Text is not null) return (Moved, "Avisó que no podía a esa hora");
+        // Solo si lo esperamos adentro: sin nadie en la sala, pudo ser una llamada por WhatsApp.
+        if (meet is { Guest: < 2, Team: >= 5 }) return (NoShow, $"Lo esperamos {meet.Team} min en el Meet y no entró");
         return (null, null);
     }
 

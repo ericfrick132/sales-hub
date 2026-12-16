@@ -20,8 +20,10 @@ public class GoogleCalendarClient
 {
     /// <remarks>meetings.space.settings (3/12/2026): para abrir el Meet de la demo (acceso "abierto"), así
     /// Mateo entra directo sin que Eric lo tenga que admitir. Una cuenta conectada antes de esa fecha no lo
-    /// tiene: hay que tocar "Reconectar" en Onboarding de apps.</remarks>
-    public const string Scope = "openid email https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.freebusy https://www.googleapis.com/auth/meetings.space.settings";
+    /// tiene: hay que tocar "Reconectar" en Onboarding de apps.
+    /// meetings.space.readonly (16/12/2026): para saber quién entró a cada demo (<see cref="AttendanceAsync"/>). También
+    /// pide "Reconectar"; sin ese permiso todo lo demás sigue igual.</remarks>
+    public const string Scope = "openid email https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.freebusy https://www.googleapis.com/auth/meetings.space.settings https://www.googleapis.com/auth/meetings.space.readonly";
 
     /// <summary>Invitados fijos de toda demo, además del lead (pedido de Eric 30/11: Mateo y Eric en todas las Meet).</summary>
     public static readonly string[] AlwaysInvite = { "mateozanone213@gmail.com", "eric.frick@efcloud.tech" };
@@ -303,6 +305,71 @@ public class GoogleCalendarClient
         {
             return (false, ex.Message);
         }
+    }
+
+    /// <summary>Alguien que entró al Meet. <paramref name="Key"/> identifica a la persona entre llamadas distintas.</summary>
+    public record MeetGuest(string Key, string Name, bool SignedIn, DateTimeOffset From, DateTimeOffset To);
+
+    /// <summary>
+    /// Quién entró al Meet de una demo y cuánto estuvo (Meet REST API, conferenceRecords). Google guarda el registro 30
+    /// días. Allowed = false: la cuenta conectada no dio el permiso meetings.space.readonly (falta "Reconectar").
+    /// Guests = null: no se pudo leer. Lista vacía: nadie entró nunca a esa sala.
+    /// </summary>
+    public async Task<(bool Allowed, List<MeetGuest>? Guests)> AttendanceAsync(GoogleCalendarSettings s, string meetUrl,
+        DateTimeOffset from, DateTimeOffset to, CancellationToken ct)
+    {
+        var m = MeetCodeRx.Match(meetUrl);
+        if (!m.Success) return (true, null);
+        try
+        {
+            var filter = $"space.meeting_code = \"{m.Groups[1].Value.ToLowerInvariant()}\"";
+            var (status, raw) = await MeetGetAsync(s, $"conferenceRecords?pageSize=100&filter={Uri.EscapeDataString(filter)}", ct);
+            if (status == 403) return (false, null);
+            if (status != 200) { _log.LogWarning("Meet: no pude leer la asistencia de {Url} ({Status}): {Body}", meetUrl, status, raw[..Math.Min(raw.Length, 300)]); return (true, null); }
+            var guests = new List<MeetGuest>();
+            using var doc = JsonDocument.Parse(raw);
+            if (!doc.RootElement.TryGetProperty("conferenceRecords", out var records)) return (true, guests);
+            foreach (var r in records.EnumerateArray())
+            {
+                if (Time(r, "startTime") is not { } started || started < from || started > to) continue;
+                string? page = null;
+                do
+                {
+                    var (st, body) = await MeetGetAsync(s, $"{r.GetProperty("name").GetString()}/participants?pageSize=250{(page is null ? "" : "&pageToken=" + Uri.EscapeDataString(page))}", ct);
+                    if (st != 200) return (true, null);
+                    using var pd = JsonDocument.Parse(body);
+                    if (pd.RootElement.TryGetProperty("participants", out var ps))
+                        foreach (var p in ps.EnumerateArray())
+                        {
+                            if (Time(p, "earliestStartTime") is not { } a) continue;
+                            var b = Time(p, "latestEndTime") ?? DateTimeOffset.UtcNow; // sin fin = sigue adentro
+                            if (p.TryGetProperty("signedinUser", out var u))
+                                guests.Add(new(Text(u, "user") ?? Text(u, "displayName") ?? "?", Text(u, "displayName") ?? "", true, a, b));
+                            else if (p.TryGetProperty("anonymousUser", out u) || p.TryGetProperty("phoneUser", out u))
+                                guests.Add(new((Text(u, "displayName") ?? "").Trim().ToLowerInvariant(), Text(u, "displayName") ?? "", false, a, b));
+                        }
+                    page = Text(pd.RootElement, "nextPageToken");
+                } while (!string.IsNullOrEmpty(page));
+            }
+            return (true, guests);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _log.LogWarning(ex, "Meet: falló la lectura de asistencia de {Url}", meetUrl);
+            return (true, null);
+        }
+
+        static string? Text(JsonElement e, string k) => e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        static DateTimeOffset? Time(JsonElement e, string k) =>
+            DateTimeOffset.TryParse(Text(e, k), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var d) ? d : null;
+    }
+
+    private async Task<(int Status, string Body)> MeetGetAsync(GoogleCalendarSettings s, string path, CancellationToken ct)
+    {
+        var req = await AuthedAsync(s, HttpMethod.Get, $"https://meet.googleapis.com/v2/{path}", ct);
+        if (req is null) return (0, "Google Calendar sin conectar o token vencido");
+        using var resp = await _http.SendAsync(req, ct);
+        return ((int)resp.StatusCode, await resp.Content.ReadAsStringAsync(ct));
     }
 
     /// <summary>Abre el Meet de las demos que todavía no pasaron (las agendadas antes del cambio o con la cuenta sin el permiso).</summary>
