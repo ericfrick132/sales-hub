@@ -20,6 +20,8 @@ public class DemosController : ControllerBase
     private readonly DemoOutcomeService _outcomes;
     public DemosController(ApplicationDbContext db, DemoOutcomeService outcomes) { _db = db; _outcomes = outcomes; }
 
+    private static readonly System.Globalization.CultureInfo Es = System.Globalization.CultureInfo.GetCultureInfo("es-AR");
+
     public record Step(string Kind, string Label, string? Detail, DateTimeOffset? At);
 
     [HttpGet]
@@ -61,11 +63,11 @@ public class DemosController : ControllerBase
             else steps.Add(new("lead", "Entró sin anuncio", null, l.CreatedAt));
             if (l.WebRequestAt is not null) steps.Add(new("booked", "Agendó la demo en la web", null, l.WebRequestAt));
             steps.Add(new("demo", l.DemoScheduledAt > now ? "Demo" : "Horario de la demo", null, l.DemoScheduledAt));
-            if (l.DemoOutcome is not null) steps.Add(new(l.DemoOutcome, OutcomeLabel(l.DemoOutcome), l.DemoOutcomeNote, l.DemoOutcomeAt));
+            if (l.DemoOutcome is not null) steps.Add(new(l.DemoOutcome, OutcomeLabel(l.DemoOutcome), l.DemoOutcomeNote, null)); // sin hora: la que hay es la de cuando se marcó
             foreach (var t in ts)
             {
                 steps.Add(new("account", "Abrió su cuenta", t.Name, t.CreatedAt));
-                if (t.TotalPaid > 0) steps.Add(new("paid", "Primer pago", $"Lleva pagado {t.Currency} {t.TotalPaid:N0} · {t.Plan}", t.FirstPaidAt));
+                if (t.TotalPaid > 0) steps.Add(new("paid", "Primer pago", $"Lleva pagado {t.Currency} {t.TotalPaid.ToString("N0", Es)} · {t.Plan}", t.FirstPaidAt));
             }
             var phone = l.WhatsappPhone ?? l.RawPhone;
             return new

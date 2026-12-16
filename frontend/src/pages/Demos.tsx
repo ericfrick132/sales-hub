@@ -20,6 +20,8 @@ type Data = { objections: { key: string; label: string }[]; pending: number; row
 const TZ = 'America/Argentina/Buenos_Aires';
 const when = (iso: string) => new Date(iso).toLocaleString('es-AR', { timeZone: TZ, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
 const day = (iso: string) => new Date(iso).toLocaleDateString('es-AR', { timeZone: TZ, day: '2-digit', month: '2-digit' });
+// Los pagos por transferencia se guardan sin hora (medianoche UTC): van solo con el día, si no salen el día anterior.
+const stepWhen = (iso: string) => (/T00:00:00/.test(iso) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : when(iso));
 const OUTCOMES: { key: Outcome; label: string; on: string }[] = [
   { key: 'vino', label: 'Vino', on: 'bg-emerald-600 text-white' },
   { key: 'no_vino', label: 'No vino', on: 'bg-red-600 text-white' },
@@ -123,7 +125,7 @@ export default function Demos() {
               <ol className="mt-3 border-t border-slate-100 pt-3 space-y-2">
                 {d.steps.map((s, i) => (
                   <li key={i} className="flex gap-3 text-sm">
-                    <span className="w-24 shrink-0 text-xs text-slate-400 tabular-nums pt-0.5">{s.at ? when(s.at) : ''}</span>
+                    <span className="w-24 shrink-0 text-xs text-slate-400 tabular-nums pt-0.5">{s.at ? stepWhen(s.at) : ''}</span>
                     <span className={clsx('min-w-0', s.kind === 'paid' ? 'text-emerald-700 font-medium' : 'text-slate-800')}>
                       {s.label}{s.detail && <span className="block text-xs text-slate-500 font-normal">{s.detail}</span>}
                     </span>
