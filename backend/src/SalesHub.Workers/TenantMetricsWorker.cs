@@ -27,6 +27,8 @@ public class TenantMetricsWorker : BackgroundService
                 await scope.ServiceProvider.GetRequiredService<TenantMetricsService>().SyncAllAsync(ct);
                 // Con las cuentas al día: de qué lead (y anuncio) vino cada una, y cómo terminaron las demos.
                 await scope.ServiceProvider.GetRequiredService<DemoOutcomeService>().RunAsync(ct);
+                // Lo que Meta no aceptó (el token venció el 11/12/2026 y nadie se enteró) sale solo cuando vuelve a andar.
+                await scope.ServiceProvider.GetRequiredService<MetaConversionService>().RetryFailedAsync(50, ct);
             }
             catch (Exception ex) { _log.LogError(ex, "TenantMetricsWorker tick failed"); }
             await Task.Delay(TimeSpan.FromHours(1), ct);

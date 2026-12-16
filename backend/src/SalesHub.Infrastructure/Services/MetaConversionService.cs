@@ -225,6 +225,8 @@ public class MetaConversionService
         if (isTest) { row.OccurredAt = now; row.Trigger = "test"; }
         else if (retryRow is not null && !(row.Trigger ?? "").EndsWith("retry"))
             row.Trigger = Clip(string.IsNullOrWhiteSpace(row.Trigger) ? "retry" : row.Trigger + "+retry", 32);
+        // La asistencia se marca horas o días después: a Meta le va la hora de la demo, no la de cuando se marcó.
+        if (!isTest && stage == MetaFunnel.DemoAttended && lead.DemoScheduledAt is { } demoAt) row.OccurredAt = demoAt;
         // Una prueba repetida o un reintento no arrastran lo del intento anterior.
         row.FallbackUsed = false; row.FirstHttpStatus = null; row.FirstError = null; row.FbTraceId = null;
 

@@ -362,7 +362,7 @@ export default function RendimientoAnuncios() {
                         <span className="absolute inset-0 flex items-center justify-center text-white text-lg bg-black/25 opacity-0 group-hover:opacity-100">▶</span>
                       </button>
                     </td>}
-                    <td className={clsx('py-2 pr-3', level === 'ad' ? 'max-w-[20rem]' : 'pl-3 max-w-[30rem]')}>
+                    <td className={clsx('py-2 pr-3', level === 'ad' ? 'max-w-[16rem]' : 'pl-3 max-w-[18rem]')}>
                       <div className="font-medium text-slate-800 truncate" title={r.name}>{r.name}</div>
                       {level === 'ad' && <div className="text-xs text-slate-500 truncate">{sub || '—'}</div>}
                       {r.ad && <StatusBadge status={r.ad.status} />}
