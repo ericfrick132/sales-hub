@@ -32,6 +32,8 @@ type Row = { adId: string; name: string; ad: MetaAd | undefined; m: M };
 
 const usdFmt = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const usd = (n: number | null | undefined) => (n == null ? '—' : usdFmt.format(n));
+// Sin centavos: en la vista de ventas importan los montos, y así entran todas las columnas.
+const usd0 = (n: number | null | undefined) => (n == null ? '—' : `${n < -0.5 ? '-' : ''}US$ ${Math.abs(Math.round(n)).toLocaleString('es-AR')}`);
 const num = (n: number | null | undefined) => (n == null ? '—' : Math.round(n).toLocaleString('es-AR'));
 // Leads: pueden venir repartidos entre anuncios con el mismo mensaje (fracción) → un decimal si no es entero.
 const leadNum = (n: number | null | undefined) =>
@@ -110,13 +112,13 @@ const VIDEO_COLS: Col[] = [
 ];
 const col = (k: ColKey) => VIDEO_COLS.find((c) => c.key === k)!;
 const SALES_COLS: Col[] = [
-  { ...col('spend'), neutral: true }, { ...col('leads'), neutral: true }, { ...col('demos'), neutral: true },
+  { ...col('spend'), fmt: usd0, neutral: true }, { ...col('leads'), neutral: true }, { ...col('demos'), neutral: true },
   { key: 'demosAttended', label: 'Vinieron', hint: 'Demos a las que vino. Se marca en CRM → Demos.', fmt: leadNum, neutral: true },
   { key: 'accounts', label: 'Cuentas', hint: 'Contactos de este anuncio que abrieron su cuenta en la app, gratis o paga.', fmt: leadNum, neutral: true },
   { key: 'customers', label: 'Clientes', hint: 'Contactos de este anuncio que pagaron al menos una vez.', fmt: leadNum, neutral: true },
-  { key: 'costPerCustomer', label: '$ / cliente', hint: 'Gasto dividido clientes.', fmt: usd, rank: 'low', neutral: true },
-  { key: 'revenueUsd', label: 'Cobrado', hint: 'Todo lo que pagaron esos clientes hasta hoy, en dólares.', fmt: usd, neutral: true },
-  { key: 'profitUsd', label: 'Ganancia', hint: 'Cobrado menos gasto. Como es un abono, sube todos los meses que el cliente sigue.', fmt: usd, neutral: true },
+  { key: 'costPerCustomer', label: '$ / cliente', hint: 'Gasto dividido clientes.', fmt: usd0, rank: 'low', neutral: true },
+  { key: 'revenueUsd', label: 'Cobrado', hint: 'Todo lo que pagaron esos clientes hasta hoy, en dólares.', fmt: usd0, neutral: true },
+  { key: 'profitUsd', label: 'Ganancia', hint: 'Cobrado menos gasto. Como es un abono, sube todos los meses que el cliente sigue.', fmt: usd0, neutral: true },
   { key: 'roas', label: 'Recuperado', hint: 'Cuánto volvió de cada dólar gastado. 1,00 = se pagó solo.', fmt: (n) => (n == null ? '—' : n.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })), neutral: true },
 ];
 const LEAD_COLS = new Set<ColKey>(['leads', 'costPerLead', 'leadsQualified', 'demos', 'costPerDemo', 'leadsClosed', 'demosAttended', 'accounts', 'customers', 'costPerCustomer', 'revenueUsd', 'profitUsd', 'roas']);
@@ -302,13 +304,13 @@ export default function RendimientoAnuncios() {
 
       {sales ? (
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
-          <Kpi label="Gasto" value={usd(totals.spend)} />
-          <Kpi label="Demos" value={leadNum(Math.round(totals.demos))} sub={`${usd(totals.costPerDemo)} c/u`} />
+          <Kpi label="Gasto" value={usd0(totals.spend)} />
+          <Kpi label="Demos" value={leadNum(Math.round(totals.demos))} sub={`${usd0(totals.costPerDemo)} c/u`} />
           <Kpi label="Vinieron" value={leadNum(Math.round(totals.came))} sub={totals.pending > 0.5 ? `${leadNum(Math.round(totals.pending))} sin marcar` : 'todas marcadas'} />
-          <Kpi label="Clientes" value={leadNum(Math.round(totals.customers))} sub={`${usd(totals.customers > 0.5 ? totals.spend / totals.customers : null)} c/u`} />
-          <Kpi label="Cobrado" value={usd(totals.revenue)} sub={`a $${num(f?.usdArs)} por dólar`} />
-          <Kpi label="Ganancia" value={usd(totals.revenue - totals.spend)} sub={totals.spend > 0 ? `volvió ${pct((100 * totals.revenue) / totals.spend)}` : undefined} />
-          <Kpi label="Entra por mes" value={usd(totals.monthly)} sub="de los que siguen pagando" />
+          <Kpi label="Clientes" value={leadNum(Math.round(totals.customers))} sub={`${usd0(totals.customers > 0.5 ? totals.spend / totals.customers : null)} c/u`} />
+          <Kpi label="Cobrado" value={usd0(totals.revenue)} sub={`a $${num(f?.usdArs)} por dólar`} />
+          <Kpi label="Ganancia" value={usd0(totals.revenue - totals.spend)} sub={totals.spend > 0 ? `volvió ${pct((100 * totals.revenue) / totals.spend)}` : undefined} />
+          <Kpi label="Entra por mes" value={usd0(totals.monthly)} sub="de los que siguen pagando" />
         </div>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
@@ -383,7 +385,7 @@ export default function RendimientoAnuncios() {
                       if (c.neutral) {
                         return (
                           <td key={c.key} title={`${c.hint}${v == null && r.m.spend > 0 ? ` · gastó ${usd(r.m.spend)} sin ${c.key === 'costPerCustomer' ? 'clientes' : 'demos'}` : ''}${few}${estNote}`}
-                            className={clsx('py-2 px-2 text-right tabular-nums whitespace-nowrap', few && 'italic',
+                            className={clsx('py-2 px-1.5 text-right tabular-nums whitespace-nowrap', few && 'italic',
                               c.key === 'profitUsd' ? (r.m.profitUsd >= 0 ? 'text-emerald-700 font-semibold' : 'text-red-700') : c.key === 'customers' && r.m.customers > 0 ? 'text-slate-900 font-semibold' : 'text-slate-700')}>
                             {v == null ? '—' : `${est ? '≈ ' : ''}${c.fmt(v)}`}
                           </td>

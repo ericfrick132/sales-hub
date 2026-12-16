@@ -78,23 +78,25 @@ public class DemoOutcomeService
                 ) x
                 WHERE x.email IS NOT NULL AND (l.ad_id IS NOT NULL OR l.demo_scheduled_at IS NOT NULL)
                   AND l.product_key IN (SELECT DISTINCT product_key FROM t)
-            ), le_ok AS (
-                -- El que escribió muchos mails distintos no es un cliente: es un número nuestro cargando cuentas ajenas.
-                SELECT * FROM le WHERE id IN (SELECT id FROM le GROUP BY id HAVING count(DISTINCT email) <= 3)
+            ), by_mail AS (
+                SELECT t.id AS tenant_id, le.id AS lead_id, le.ad_id, le.created_at, t.email
+                FROM t JOIN le ON le.product_key = t.product_key AND le.email = t.email
+                WHERE le.created_at <= t.created_at + interval '1 day'
             ), cand AS (
                 SELECT t.id AS tenant_id, lp.id AS lead_id, 'tel' AS how, lp.ad_id, lp.created_at
                 FROM t JOIN lp ON lp.product_key = t.product_key AND length(lp.p8) = 8 AND lp.p8 = ANY (t.phones)
                 WHERE lp.created_at <= t.created_at + interval '1 day'
                 UNION ALL
-                SELECT t.id, le.id, 'mail', le.ad_id, le.created_at
-                FROM t JOIN le_ok le ON le.product_key = t.product_key AND le.email = t.email
-                WHERE le.created_at <= t.created_at + interval '1 day'
+                -- Un contacto con los mails de varias cuentas distintas es un número nuestro cargando datos ajenos.
+                SELECT tenant_id, lead_id, 'mail', ad_id, created_at FROM by_mail
+                WHERE lead_id NOT IN (SELECT lead_id FROM by_mail GROUP BY lead_id HAVING count(DISTINCT email) > 1)
             ), best AS (
                 SELECT DISTINCT ON (tenant_id) tenant_id, lead_id, how FROM cand
                 ORDER BY tenant_id, (ad_id IS NULL), created_at
             )
-            UPDATE app_tenants a SET lead_id = best.lead_id, lead_match = best.how
-            FROM best WHERE a.id = best.tenant_id AND (a.lead_id IS DISTINCT FROM best.lead_id OR a.lead_match IS DISTINCT FROM best.how)
+            UPDATE app_tenants a SET lead_id = x.lead_id, lead_match = x.how
+            FROM (SELECT t.id, best.lead_id, best.how FROM t LEFT JOIN best ON best.tenant_id = t.id) x
+            WHERE a.id = x.id AND (a.lead_id IS DISTINCT FROM x.lead_id OR a.lead_match IS DISTINCT FROM x.how)
             """;
         _db.Database.SetCommandTimeout(120);
         await _db.Database.ExecuteSqlRawAsync(sql, ct);
