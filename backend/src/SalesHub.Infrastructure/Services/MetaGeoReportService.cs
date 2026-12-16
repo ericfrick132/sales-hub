@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using SalesHub.Core.Domain.Entities;
 using SalesHub.Core.Domain.Enums;
@@ -36,7 +37,8 @@ public static class AdFormat
 public record MetaGeoQuery(
     DateOnly? From, DateOnly? To,
     IReadOnlyList<string> Products, IReadOnlyList<string> CampaignIds, IReadOnlyList<string> AdIds,
-    IReadOnlyList<string> Formats, IReadOnlyList<string> Regions, IReadOnlyList<string> Countries);
+    IReadOnlyList<string> Formats, IReadOnlyList<string> Regions, IReadOnlyList<string> Countries,
+    bool FirstClick = false);
 
 /// <summary>Métricas de una porción (total, provincia, anuncio, formato, día). Los ratios son null sin denominador.</summary>
 public record GeoMetrics(
@@ -45,7 +47,10 @@ public record GeoMetrics(
     long VideoViews3s, double? HookRate,
     long Conversations, decimal? CostPerConversation, long FirstReplies, long Depth2, long Depth3,
     double Leads, double LeadsQualified, double LeadsClosed, decimal? CostPerLead, double LeadsShared,
-    double Demos, decimal? CostPerDemo);
+    double Demos, decimal? CostPerDemo,
+    // Anuncio → plata (Eric, 16/12/2026). Todo cuelga del lead: son las cuentas y los pagos de los leads creados en el rango.
+    double DemosAttended, double DemosPending, double Accounts, double Customers, decimal? CostPerCustomer,
+    decimal RevenueUsd, decimal ProfitUsd, double? Roas, decimal MonthlyUsd);
 
 /// <summary>
 /// Arma el mapa de anuncios por provincia sobre <see cref="MetaGeoDaily"/> + los leads de sales-hub
@@ -61,10 +66,21 @@ public class MetaGeoReportService
     private readonly IMemoryCache _cache;
     private readonly ILogger<MetaGeoReportService> _log;
 
-    public MetaGeoReportService(ApplicationDbContext db, MetaGeoSyncService sync, IMemoryCache cache, ILogger<MetaGeoReportService> log)
+    /// <summary>
+    /// Pesos por dólar para comparar lo que pagan las cuentas con el gasto: el dólar al que se pagan los anuncios (tarjeta),
+    /// no el oficial. Se pisa con Meta:SpendUsdArs.
+    /// </summary>
+    private readonly decimal _usdArs;
+
+    public MetaGeoReportService(ApplicationDbContext db, MetaGeoSyncService sync, IMemoryCache cache, IConfiguration config,
+        ILogger<MetaGeoReportService> log)
     {
         _db = db; _sync = sync; _cache = cache; _log = log;
+        _usdArs = config.GetValue<decimal?>("Meta:SpendUsdArs") is { } r and > 0 ? r : 2112m;
     }
+
+    private decimal ToUsd(decimal amount, string currency) =>
+        string.Equals(currency, "USD", StringComparison.OrdinalIgnoreCase) ? amount : amount / _usdArs;
 
     // ── filtros ─────────────────────────────────────────────────────────────────────────
 
@@ -96,6 +112,7 @@ public class MetaGeoReportService
             minDate,
             maxDate,
             today = MetaGeoSyncService.TodayAr(),
+            usdArs = _usdArs,
             products = products.OrderBy(p => p.displayName),
             campaigns = campaigns.OrderByDescending(c => c.lastDate).ThenByDescending(c => c.spend),
             ads = ads.Select(a => new { a.id, a.name, a.productKey, a.campaignId, format = AdFormat.Infer(a.name), a.spend, a.lastDate })
@@ -120,7 +137,8 @@ public class MetaGeoReportService
     /// </summary>
     private sealed record GeoLead(string AdId, string? ProductKey, string? CampaignId, string? CampaignName, string? AdsetId,
         string? AdsetName, string AdName, string Format, string Country, string? Province, DateOnly Date, LeadStatus Status,
-        bool Demo, double W = 1, bool Shared = false);
+        bool Demo, double W = 1, bool Shared = false,
+        bool Came = false, bool Pending = false, int Accounts = 0, int Customers = 0, decimal RevenueUsd = 0, decimal MonthlyUsd = 0);
 
     private sealed record Loaded(DateOnly From, DateOnly To, int Days, List<MetaGeoDaily> Rows, List<GeoLead> Leads, HashSet<string> RegionKeys);
 
@@ -152,8 +170,16 @@ public class MetaGeoReportService
         var leadsQ = _db.Leads.AsNoTracking().Where(l => l.AdId != null && l.CreatedAt >= fromUtc && l.CreatedAt < toUtc);
         if (q.Products.Count > 0) leadsQ = leadsQ.Where(l => q.Products.Contains(l.ProductKey));
         var rawLeads = await leadsQ
-            .Select(l => new { l.AdId, l.ProductKey, l.WhatsappPhone, l.RawPhone, l.Province, l.CreatedAt, l.Status, Demo = l.DemoScheduledAt != null })
+            .Select(l => new { l.Id, AdId = q.FirstClick ? l.FirstAdId ?? l.AdId : l.AdId, l.ProductKey, l.WhatsappPhone, l.RawPhone, l.Province,
+                               l.CreatedAt, l.Status, Demo = l.DemoScheduledAt != null, l.DemoScheduledAt, l.DemoOutcome })
             .ToListAsync(ct);
+        // Sus cuentas en las apps (por teléfono o mail, ver DemoOutcomeService) y lo que pagaron hasta hoy.
+        var leadIds = rawLeads.Select(l => l.Id).ToList();
+        var money = (await _db.AppTenants.AsNoTracking()
+                .Where(t => t.LeadId != null && t.Status != "deleted" && leadIds.Contains(t.LeadId.Value))
+                .Select(t => new { LeadId = t.LeadId!.Value, t.TotalPaid, t.Currency, t.MonthlyAmount, t.Status }).ToListAsync(ct))
+            .ToLookup(t => t.LeadId);
+        var now = DateTimeOffset.UtcNow;
         var mapped = rawLeads.Select(l =>
         {
             adInfo.TryGetValue(l.AdId!, out var info);
@@ -162,7 +188,14 @@ public class MetaGeoReportService
             var name = info?.Name ?? metaAdNames.GetValueOrDefault(l.AdId!) ?? string.Empty;
             return new GeoLead(l.AdId!, l.ProductKey, info?.CampaignId, info?.CampaignName, info?.AdsetId, info?.AdsetName, name,
                 AdFormat.Infer(name), country ?? "AR", province,
-                DateOnly.FromDateTime(l.CreatedAt.ToOffset(TimeSpan.FromHours(-3)).DateTime), l.Status, l.Demo);
+                DateOnly.FromDateTime(l.CreatedAt.ToOffset(TimeSpan.FromHours(-3)).DateTime), l.Status, l.Demo,
+                Came: l.DemoOutcome == DemoOutcomeService.Came,
+                Pending: l.DemoScheduledAt < now.AddHours(-1) && l.DemoOutcome is null,
+                Accounts: money[l.Id].Any() ? 1 : 0,
+                // Un dueño con dos cuentas es un cliente; la plata de las dos suma.
+                Customers: money[l.Id].Any(t => t.TotalPaid > 0) ? 1 : 0,
+                RevenueUsd: money[l.Id].Sum(t => ToUsd(t.TotalPaid, t.Currency)),
+                MonthlyUsd: money[l.Id].Where(t => t.Status is "active" or "past_due").Sum(t => ToUsd(t.MonthlyAmount, t.Currency)));
         }).ToList();
         GeoLead Rebind(GeoLead l, string adId, double w, bool shared)
         {
@@ -470,7 +503,7 @@ public class MetaGeoReportService
     private sealed class Acc
     {
         decimal _spend; long _impr, _reach, _clicks, _uclicks, _link, _video, _conv, _first, _d2, _d3;
-        double _leads, _qualified, _closed, _shared, _demos;
+        double _leads, _qualified, _closed, _shared, _demos, _came, _pending, _accounts, _customers; decimal _revenue, _monthly;
 
         public static Acc Of(IEnumerable<MetaGeoDaily> rows)
         {
@@ -492,6 +525,10 @@ public class MetaGeoReportService
                 if (Qualified.Contains(l.Status)) _qualified += l.W;
                 if (l.Status == LeadStatus.Closed) _closed += l.W;
                 if (l.Demo) _demos += l.W;
+                if (l.Came) _came += l.W;
+                if (l.Pending) _pending += l.W;
+                _accounts += l.Accounts * l.W; _customers += l.Customers * l.W;
+                _revenue += l.RevenueUsd * (decimal)l.W; _monthly += l.MonthlyUsd * (decimal)l.W;
                 if (l.Shared) _shared += l.W;
             }
         }
@@ -514,7 +551,11 @@ public class MetaGeoReportService
                 FirstReplies: _first, Depth2: _d2, Depth3: _d3,
                 Leads: Math.Round(_leads, 2), LeadsQualified: Math.Round(_qualified, 2), LeadsClosed: Math.Round(_closed, 2),
                 CostPerLead: _leads > 0.005 ? Math.Round(_spend / (decimal)_leads, 4) : null, LeadsShared: Math.Round(_shared, 2),
-                Demos: Math.Round(_demos, 2), CostPerDemo: _demos > 0.005 ? Math.Round(_spend / (decimal)_demos, 4) : null);
+                Demos: Math.Round(_demos, 2), CostPerDemo: _demos > 0.005 ? Math.Round(_spend / (decimal)_demos, 4) : null,
+                DemosAttended: Math.Round(_came, 2), DemosPending: Math.Round(_pending, 2), Accounts: Math.Round(_accounts, 2),
+                Customers: Math.Round(_customers, 2), CostPerCustomer: _customers > 0.005 ? Math.Round(_spend / (decimal)_customers, 4) : null,
+                RevenueUsd: Math.Round(_revenue, 2), ProfitUsd: Math.Round(_revenue - _spend, 2),
+                Roas: _spend > 0 ? Math.Round((double)(_revenue / _spend), 2) : null, MonthlyUsd: Math.Round(_monthly, 2));
         }
     }
 }

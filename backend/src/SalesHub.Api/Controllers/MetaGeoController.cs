@@ -57,10 +57,12 @@ public class MetaGeoController : ControllerBase
         [FromQuery(Name = "format")] List<string>? formats,
         [FromQuery(Name = "region")] List<string>? regions,
         [FromQuery(Name = "country")] List<string>? countries,
+        // "primero" = a cada contacto se lo cuenta en el primer anuncio que tocó; por defecto, en el último.
+        [FromQuery] string? click,
         CancellationToken ct)
     {
         var q = new MetaGeoQuery(from, to, Clean(products), Clean(campaignIds), Clean(adIds), Clean(formats), Clean(regions),
-            Clean(countries).Select(c => c.ToUpperInvariant()).ToList());
+            Clean(countries).Select(c => c.ToUpperInvariant()).ToList(), FirstClick: click == "primero");
         return Ok(await _report.TableAsync(q, Clean(dims), ct));
     }
 

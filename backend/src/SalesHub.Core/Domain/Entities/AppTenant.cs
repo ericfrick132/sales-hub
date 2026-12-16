@@ -32,6 +32,20 @@ public class AppTenant
     public DateTimeOffset? FirstPaidAt { get; set; }
     public DateTimeOffset? CancelledAt { get; set; }
 
+    /// <summary>Todo lo que pagó hasta hoy, en <see cref="Currency"/>.</summary>
+    public decimal TotalPaid { get; set; }
+
+    /// <summary>Últimos 8 dígitos de sus teléfonos, separados por coma: con eso se lo cruza con su lead.</summary>
+    public string? Phones { get; set; }
+    public string? Email { get; set; }
+    /// <summary>Anuncio de Meta que la app guardó en el alta (suele faltar: por eso el cruce con el lead).</summary>
+    public string? AdId { get; set; }
+
+    /// <summary>Su contacto en sales-hub (ver <c>TenantLeadLinker</c>): de ahí sale de qué anuncio vino.</summary>
+    public Guid? LeadId { get; set; }
+    /// <summary>Cómo se lo reconoció: "tel" / "mail".</summary>
+    public string? LeadMatch { get; set; }
+
     /// <summary>Última vez que la app lo reportó.</summary>
     public DateTimeOffset LastSeenAt { get; set; } = DateTimeOffset.UtcNow;
 }

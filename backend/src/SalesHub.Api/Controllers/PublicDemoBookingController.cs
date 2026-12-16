@@ -152,11 +152,15 @@ public class PublicDemoBookingController : ControllerBase
     public record Answers(string? Center, string? Sites, string? Routines, string? Access, string? Payments = null);
 
     public record Attribution(string? UtmSource, string? UtmMedium, string? UtmCampaign, string? UtmContent,
-        string? Fbclid, string? Fbp);
+        string? Fbclid, string? Fbp, string? FirstUtmContent = null);
 
     /// <summary>El anuncio que trajo al visitante: los links llevan {{ad.id}} en utm_content. Null si no es un id.</summary>
     public static string? AdIdFrom(Attribution? attribution) =>
         attribution?.UtmContent?.Trim() is { } ad && AdIdRx.IsMatch(ad) ? ad : null;
+
+    /// <summary>El primer anuncio que tocó (la landing lo recuerda 90 días), aunque haya vuelto por otro o sin anuncio.</summary>
+    public static string? FirstAdIdFrom(Attribution? attribution) =>
+        attribution?.FirstUtmContent?.Trim() is { } ad && AdIdRx.IsMatch(ad) ? ad : null;
 
     public record BookRequest(
         string? ProductKey, string? Name, string? Phone, string? Email, string? Business, string? City,
@@ -317,7 +321,11 @@ public class PublicDemoBookingController : ControllerBase
             lead.DemoEventId = eventId; // antes de cada recordatorio se mira si lo movieron o borraron
             lead.City ??= city;
             // El anuncio que lo trajo ({{ad.id}} viaja en utm_content), si el lead no venía ya de otro.
-            lead.AdId ??= AdIdFrom(req.Attribution);
+            lead.AdId ??= AdIdFrom(req.Attribution) ?? FirstAdIdFrom(req.Attribution);
+            lead.FirstAdId ??= FirstAdIdFrom(req.Attribution);
+            // Agendó otra: la anterior ya no cuenta y esta se clasifica de nuevo.
+            lead.DemoOutcome = lead.DemoObjection = lead.DemoOutcomeNote = lead.DemoOutcomeBy = null;
+            lead.DemoOutcomeAt = null;
             lead.UpdatedAt = now;
             await _db.SaveChangesAsync(ct);
         }

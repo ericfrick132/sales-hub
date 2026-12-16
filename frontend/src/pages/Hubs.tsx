@@ -4,6 +4,7 @@ import TabbedPage from '../components/TabbedPage';
 import WaCoverageCard from '../components/WaCoverageCard';
 import { isAdmin, useAuthStore } from '../lib/auth';
 import Crm from './Crm';
+import Demos from './Demos';
 import MyLeads from './MyLeads';
 import MapPage from './Map';
 import SearchLeads from './SearchLeads';
@@ -58,6 +59,8 @@ export function CrmHub() {
         { key: 'competencia', label: 'Competencia', element: <Competencia /> },
         // Pedidos de las landings (precios y popup de salida): la web promete llamar en 10 minutos.
         { key: 'web', label: 'Pedidos web', element: <PedidosWeb /> },
+        // Cómo terminó cada demo y su recorrido, del anuncio al pago. La ven todos: la marca quien da la demo.
+        { key: 'demos', label: 'Demos', element: <Demos /> },
         { key: 'pipeline', label: 'Pipeline', element: <Crm /> },
         { key: 'lista', label: admin ? 'Lista' : 'Mis leads', element: <MyLeads /> },
         { key: 'mapa', label: 'Mapa', element: <MapPage />, hidden: !admin },

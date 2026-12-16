@@ -1,5 +1,5 @@
-// Rendimiento de anuncios (Marketing → Rendimiento de anuncios): cada anuncio de Meta con su video y
-// cómo rinde en el rango elegido. Las métricas salen de la misma tabla que el mapa de anuncios
+// Rendimiento de anuncios (Marketing → Rendimiento de anuncios): de cada anuncio de Meta a la plata que trajo
+// (demos, los que vinieron, clientes, lo cobrado y la ganancia) o, en la vista Video, cómo rinde la pieza. Las métricas salen de la misma tabla que el mapa de anuncios
 // (GET /meta-geo/table?dim=ad), el estado y el rubro de /meta-ads, y miniatura y video en vivo de
 // /meta-ads/media y /meta-ads/{id}/video (las URLs de Meta vencen: no se guardan).
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -16,8 +16,11 @@ type M = {
   leads: number; leadsQualified: number; leadsClosed: number; costPerLead: number | null;
   leadsShared: number; // parte de los leads repartida entre anuncios con el mismo mensaje pre-armado (estimada)
   demos: number; costPerDemo: number | null; // leads del anuncio con demo agendada (web, bot o vendedor)
+  // Anuncio → plata: las cuentas y los pagos de los leads creados en el rango.
+  demosAttended: number; demosPending: number; accounts: number; customers: number; costPerCustomer: number | null;
+  revenueUsd: number; profitUsd: number; roas: number | null; monthlyUsd: number;
 };
-type Filters = { configured: boolean; lastSyncAt: string | null; today: string; products: { key: string; displayName: string }[]; countries: string[] };
+type Filters = { configured: boolean; lastSyncAt: string | null; today: string; maxDate: string | null; usdArs: number; products: { key: string; displayName: string }[]; countries: string[] };
 type TableData = { from: string; to: string; days: number; rows: { keys: { id: string; label: string }[]; m: M }[] };
 type MetaAd = {
   adId: string; name: string; status: string; productKey: string | null; rubro: string | null; angle: string | null;
@@ -88,9 +91,10 @@ const cellLevel = (k: ColKey, m: M) => {
   return lvl && LEVELS.indexOf(lvl) >= 3 ? lvl : null;
 };
 
-type ColKey = 'spend' | 'impressions' | 'hookRate' | 'ctr' | 'conversations' | 'costPerConversation' | 'leads' | 'costPerLead' | 'leadsQualified' | 'demos' | 'costPerDemo' | 'leadsClosed';
+type ColKey = 'demosAttended' | 'customers' | 'costPerCustomer' | 'revenueUsd' | 'profitUsd' | 'roas' | 'accounts' | 'spend' | 'impressions' | 'hookRate' | 'ctr' | 'conversations' | 'costPerConversation' | 'leads' | 'costPerLead' | 'leadsQualified' | 'demos' | 'costPerDemo' | 'leadsClosed';
 /** neutral: sin color (no hay referencia de mercado y no es volumen). */
-const COLS: { key: ColKey; label: string; hint: string; fmt: (n: number | null) => string; rank?: 'high' | 'low'; neutral?: boolean }[] = [
+type Col = { key: ColKey; label: string; hint: string; fmt: (n: number | null) => string; rank?: 'high' | 'low'; neutral?: boolean };
+const VIDEO_COLS: Col[] = [
   { key: 'spend', label: 'Gasto', hint: 'Lo que gastó en el rango (USD).', fmt: usd },
   { key: 'impressions', label: 'Impresiones', hint: 'Veces que se mostró.', fmt: num },
   { key: 'hookRate', label: 'Enganche', hint: 'De cada 100 que lo vieron, cuántos miraron 3 segundos.', fmt: pct, rank: 'high' },
@@ -104,19 +108,37 @@ const COLS: { key: ColKey; label: string; hint: string; fmt: (n: number | null) 
   { key: 'costPerDemo', label: '$ / demo', hint: 'Gasto dividido demos agendadas.', fmt: usd, rank: 'low', neutral: true },
   { key: 'leadsClosed', label: 'Cerrados', hint: 'Leads que cerraron.', fmt: leadNum },
 ];
-const LEAD_COLS = new Set<ColKey>(['leads', 'costPerLead', 'leadsQualified', 'demos', 'costPerDemo', 'leadsClosed']);
+const col = (k: ColKey) => VIDEO_COLS.find((c) => c.key === k)!;
+const SALES_COLS: Col[] = [
+  { ...col('spend'), neutral: true }, { ...col('leads'), neutral: true }, { ...col('demos'), neutral: true },
+  { key: 'demosAttended', label: 'Vinieron', hint: 'Demos a las que vino. Se marca en CRM → Demos.', fmt: leadNum, neutral: true },
+  { key: 'accounts', label: 'Cuentas', hint: 'Contactos de este anuncio que abrieron su cuenta en la app, gratis o paga.', fmt: leadNum, neutral: true },
+  { key: 'customers', label: 'Clientes', hint: 'Contactos de este anuncio que pagaron al menos una vez.', fmt: leadNum, neutral: true },
+  { key: 'costPerCustomer', label: '$ / cliente', hint: 'Gasto dividido clientes.', fmt: usd, rank: 'low', neutral: true },
+  { key: 'revenueUsd', label: 'Cobrado', hint: 'Todo lo que pagaron esos clientes hasta hoy, en dólares.', fmt: usd, neutral: true },
+  { key: 'profitUsd', label: 'Ganancia', hint: 'Cobrado menos gasto. Como es un abono, sube todos los meses que el cliente sigue.', fmt: usd, neutral: true },
+  { key: 'roas', label: 'Recuperado', hint: 'Cuánto volvió de cada dólar gastado. 1,00 = se pagó solo.', fmt: (n) => (n == null ? '—' : n.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })), neutral: true },
+];
+const LEAD_COLS = new Set<ColKey>(['leads', 'costPerLead', 'leadsQualified', 'demos', 'costPerDemo', 'leadsClosed', 'demosAttended', 'accounts', 'customers', 'costPerCustomer', 'revenueUsd', 'profitUsd', 'roas']);
 const sharedNote = (m: M) => (m.leadsShared > 0
   ? ` · ≈ estimado: ${leadNum(m.leadsShared)} de estos leads llegaron con un mensaje pre-armado que comparten varios anuncios (WhatsApp no dice de qué anuncio vienen) y se repartieron según los chats que Meta contó a cada uno ese día`
   : '');
 
-const P = { days: 'dias', app: 'app', country: 'pais', all: 'todos', sort: 'orden' };
+const P = { days: 'dias', app: 'app', country: 'pais', all: 'todos', sort: 'orden', view: 'ver', level: 'nivel', click: 'clic' };
+const LEVEL_TABS = [{ key: 'campaign', label: 'Campañas' }, { key: 'adset', label: 'Conjuntos' }, { key: 'ad', label: 'Anuncios' }] as const;
 
 export default function RendimientoAnuncios() {
   const [params, setParams] = useSearchParams();
-  const days = Number(params.get(P.days)) || 7;
+  const sales = params.get(P.view) !== 'video';
+  const COLS = sales ? SALES_COLS : VIDEO_COLS;
+  // El video solo se mira por anuncio; la plata, también por campaña y conjunto.
+  const level = sales ? (LEVEL_TABS.find((l) => l.key === params.get(P.level))?.key ?? 'ad') : 'ad';
+  const firstClick = sales && params.get(P.click) === 'primero';
+  const days = Number(params.get(P.days)) || (sales ? 30 : 7);
   const apps = params.getAll(P.app);
   const countries = params.getAll(P.country);
-  const onlyRunning = params.get(P.all) !== '1';
+  // En la vista de ventas cuentan también los pausados: el cliente puede haber venido de uno que ya no corre.
+  const onlyRunning = level === 'ad' && (params.has(P.all) ? params.get(P.all) !== '1' : !sales);
   const sortParam = params.get(P.sort) ?? 'spend:desc';
   const [sortKey, sortDir] = sortParam.split(':') as [ColKey, 'asc' | 'desc'];
   const [playing, setPlaying] = useState<Row | null>(null);
@@ -136,11 +158,12 @@ export default function RendimientoAnuncios() {
 
   const today = filters.data?.today ?? todayAr();
   const qs = useMemo(() => {
-    const sp = new URLSearchParams({ dim: 'ad', from: addDays(today, -(days - 1)), to: today });
+    const sp = new URLSearchParams({ dim: level, from: addDays(today, -(days - 1)), to: today });
+    if (firstClick) sp.set('click', 'primero');
     apps.forEach((a) => sp.append('product', a));
     countries.forEach((c) => sp.append('country', c));
     return sp.toString();
-  }, [today, days, apps.join(','), countries.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [today, days, level, firstClick, apps.join(','), countries.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const table = useQuery({
     queryKey: ['meta-geo-table', qs],
@@ -166,7 +189,7 @@ export default function RendimientoAnuncios() {
   // Cortes de quintil por columna de volumen (sobre los valores > 0 de la tabla).
   const volumeBreaks = useMemo(() => {
     const out = new Map<ColKey, number[]>();
-    for (const c of COLS.filter((x) => !BENCH[x.key] && !x.neutral)) {
+    for (const c of VIDEO_COLS.filter((x) => !BENCH[x.key] && !x.neutral)) {
       const vals = rows.map((r) => r.m[c.key]).filter((v): v is number => v != null && v > 0).sort((a, b) => a - b);
       if (vals.length) out.set(c.key, [0.2, 0.4, 0.6, 0.8].map((q) => vals[Math.min(vals.length - 1, Math.floor(q * vals.length))]));
     }
@@ -185,7 +208,7 @@ export default function RendimientoAnuncios() {
       rows.forEach((r) => sp.append('adId', r.adId));
       return (await api.get<Record<string, string>>(`/meta-ads/media?${sp}`)).data;
     },
-    enabled: rows.length > 0,
+    enabled: rows.length > 0 && level === 'ad',
     staleTime: 30 * 60 * 1000,
   });
 
@@ -194,7 +217,9 @@ export default function RendimientoAnuncios() {
       spend: a.spend + r.m.spend, impressions: a.impressions + r.m.impressions, clicks: a.clicks + r.m.clicks,
       video: a.video + r.m.videoViews3s, conversations: a.conversations + r.m.conversations, leads: a.leads + r.m.leads,
       qualified: a.qualified + r.m.leadsQualified, closed: a.closed + r.m.leadsClosed, demos: a.demos + r.m.demos,
-    }), { spend: 0, impressions: 0, clicks: 0, video: 0, conversations: 0, leads: 0, qualified: 0, closed: 0, demos: 0 });
+      came: a.came + r.m.demosAttended, pending: a.pending + r.m.demosPending, accounts: a.accounts + r.m.accounts,
+      customers: a.customers + r.m.customers, revenue: a.revenue + r.m.revenueUsd, monthly: a.monthly + r.m.monthlyUsd,
+    }), { spend: 0, impressions: 0, clicks: 0, video: 0, conversations: 0, leads: 0, qualified: 0, closed: 0, demos: 0, came: 0, pending: 0, accounts: 0, customers: 0, revenue: 0, monthly: 0 });
     // Repartidos: la suma vuelve a ser casi entera; se redondea para no mostrar 53,9 leads en el total.
     return {
       ...t,
@@ -207,7 +232,7 @@ export default function RendimientoAnuncios() {
   }, [rows]);
 
   const setSort = (k: ColKey) => update((sp) => {
-    const dir = sortKey === k ? (sortDir === 'desc' ? 'asc' : 'desc') : (COLS.find((c) => c.key === k)?.rank === 'low' ? 'asc' : 'desc');
+    const dir = sortKey === k ? (sortDir === 'desc' ? 'asc' : 'desc') : ([...SALES_COLS, ...VIDEO_COLS].find((c) => c.key === k)?.rank === 'low' ? 'asc' : 'desc');
     sp.set(P.sort, `${k}:${dir}`);
   });
   const productName = (k: string | null | undefined) => (k ? filters.data?.products.find((p) => p.key === k)?.displayName ?? k : null);
@@ -217,11 +242,26 @@ export default function RendimientoAnuncios() {
 
   return (
     <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Chip active={sales} onClick={() => update((sp) => { sp.delete(P.view); sp.delete(P.sort); })}>Ventas</Chip>
+        <Chip active={!sales} onClick={() => update((sp) => { sp.set(P.view, 'video'); sp.delete(P.sort); })}>Video</Chip>
+      </div>
       <div className="text-sm text-slate-600">
-        Cada anuncio con su video y cómo rinde. Tocá la miniatura para ver el video. Enganche, CTR, $ / chat y $ / lead se pintan
-        contra referencias del mercado (pasá el mouse para ver la referencia); el volumen, en azul, contra el resto de la tabla.
+        {sales
+          ? 'Qué anuncio trajo clientes y cuánta plata. Cuenta los contactos que entraron en las fechas elegidas y todo lo que pagaron hasta hoy.'
+          : 'Cada anuncio con su video y cómo rinde. Tocá la miniatura para ver el video. Enganche, CTR, $ / chat y $ / lead se pintan contra referencias del mercado (pasá el mouse para ver la referencia); el volumen, en azul, contra el resto de la tabla.'}
       </div>
       {f && !f.configured && <div className="card p-3 text-sm text-red-700">Falta el token de Meta (Meta:AdsAccessToken) en el servidor.</div>}
+      {f?.maxDate && f.maxDate < addDays(today, -1) && (
+        <div className="card p-3 text-sm text-amber-900 bg-amber-50">
+          El gasto de Meta llega hasta el {f.maxDate.slice(8, 10)}/{f.maxDate.slice(5, 7)}: los costos y la ganancia de los días siguientes están incompletos. Hay que renovar el token de Meta en el servidor.
+        </div>
+      )}
+      {sales && totals.pending > 0.5 && (
+        <a href="/crm?view=demos" className="card block p-3 text-sm text-slate-800 hover:bg-slate-50">
+          Hay <b>{leadNum(Math.round(totals.pending))} demos sin resultado</b>: hasta que se marquen, "Vinieron" queda corto. <span className="text-blue-700 underline">Marcarlas</span>
+        </a>
+      )}
 
       <div className="card p-3 space-y-3">
         <div className="flex flex-wrap items-center gap-1.5">
@@ -244,24 +284,50 @@ export default function RendimientoAnuncios() {
             ))}
           </div>
         )}
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-xs font-medium text-slate-500 w-16">Estado</span>
-          <Chip active={onlyRunning} onClick={() => update((sp) => sp.delete(P.all))}>Corriendo ahora</Chip>
-          <Chip active={!onlyRunning} onClick={() => update((sp) => sp.set(P.all, '1'))}>Todos con gasto</Chip>
+        {level === 'ad' && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-xs font-medium text-slate-500 w-16">Estado</span>
+            <Chip active={onlyRunning} onClick={() => update((sp) => sp.set(P.all, '0'))}>Corriendo ahora</Chip>
+            <Chip active={!onlyRunning} onClick={() => update((sp) => sp.set(P.all, '1'))}>Todos con gasto</Chip>
+          </div>
+        )}
+        {sales && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-xs font-medium text-slate-500 w-16">Contar en</span>
+            <Chip active={!firstClick} onClick={() => update((sp) => sp.delete(P.click))}>El último anuncio que tocó</Chip>
+            <Chip active={firstClick} onClick={() => update((sp) => sp.set(P.click, 'primero'))}>El primero</Chip>
+          </div>
+        )}
+      </div>
+
+      {sales ? (
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+          <Kpi label="Gasto" value={usd(totals.spend)} />
+          <Kpi label="Demos" value={leadNum(Math.round(totals.demos))} sub={`${usd(totals.costPerDemo)} c/u`} />
+          <Kpi label="Vinieron" value={leadNum(Math.round(totals.came))} sub={totals.pending > 0.5 ? `${leadNum(Math.round(totals.pending))} sin marcar` : 'todas marcadas'} />
+          <Kpi label="Clientes" value={leadNum(Math.round(totals.customers))} sub={`${usd(totals.customers > 0.5 ? totals.spend / totals.customers : null)} c/u`} />
+          <Kpi label="Cobrado" value={usd(totals.revenue)} sub={`a $${num(f?.usdArs)} por dólar`} />
+          <Kpi label="Ganancia" value={usd(totals.revenue - totals.spend)} sub={totals.spend > 0 ? `volvió ${pct((100 * totals.revenue) / totals.spend)}` : undefined} />
+          <Kpi label="Entra por mes" value={usd(totals.monthly)} sub="de los que siguen pagando" />
         </div>
-      </div>
+      ) : (
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
+          <Kpi label="Anuncios" value={num(rows.length)} />
+          <Kpi label="Gasto" value={usd(totals.spend)} />
+          <Kpi label="Enganche" value={pct(totals.hookRate)} />
+          <Kpi label="CTR" value={pct(totals.ctr)} />
+          <Kpi label="Chats" value={num(totals.conversations)} sub={`${usd(totals.costPerConversation)} c/u`} />
+          <Kpi label="Leads" value={leadNum(Math.round(totals.leads))} sub={`${usd(totals.costPerLead)} c/u`} />
+          <Kpi label="Demos" value={leadNum(Math.round(totals.demos))} sub={`${usd(totals.costPerDemo)} c/u`} />
+          <Kpi label="Cerrados" value={leadNum(Math.round(totals.closed))} sub={`${leadNum(Math.round(totals.qualified))} interesados`} />
+        </div>
+      )}
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
-        <Kpi label="Anuncios" value={num(rows.length)} />
-        <Kpi label="Gasto" value={usd(totals.spend)} />
-        <Kpi label="Enganche" value={pct(totals.hookRate)} />
-        <Kpi label="CTR" value={pct(totals.ctr)} />
-        <Kpi label="Chats" value={num(totals.conversations)} sub={`${usd(totals.costPerConversation)} c/u`} />
-        <Kpi label="Leads" value={leadNum(Math.round(totals.leads))} sub={`${usd(totals.costPerLead)} c/u`} />
-        <Kpi label="Demos" value={leadNum(Math.round(totals.demos))} sub={`${usd(totals.costPerDemo)} c/u`} />
-        <Kpi label="Cerrados" value={leadNum(Math.round(totals.closed))} sub={`${leadNum(Math.round(totals.qualified))} interesados`} />
-      </div>
-
+      {sales && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {LEVEL_TABS.map((l) => <Chip key={l.key} active={level === l.key} onClick={() => update((sp) => sp.set(P.level, l.key))}>{l.label}</Chip>)}
+        </div>
+      )}
       {table.isError && <div className="text-sm text-red-700">No se pudo cargar el rendimiento.</div>}
       <div className={clsx('card p-0 overflow-x-auto transition-opacity', table.isFetching && 'opacity-60')}>
         {!table.data ? <div className="text-slate-500 text-sm p-4">Cargando…</div> : rows.length === 0 ? (
@@ -270,8 +336,8 @@ export default function RendimientoAnuncios() {
           <table className="text-sm w-full">
             <thead>
               <tr className="text-left text-slate-500 border-b border-slate-200">
-                <th className="py-2 pl-3 pr-2 font-medium">Video</th>
-                <th className="py-2 pr-3 font-medium">Anuncio</th>
+                {level === 'ad' && <th className="py-2 pl-3 pr-2 font-medium">Video</th>}
+                <th className={clsx('py-2 pr-3 font-medium', level !== 'ad' && 'pl-3')}>{level === 'ad' ? 'Anuncio' : level === 'adset' ? 'Conjunto' : 'Campaña'}</th>
                 {COLS.map((c) => (
                   <th key={c.key} title={c.hint} className="py-2 px-2 font-medium text-right whitespace-nowrap">
                     <button type="button" onClick={() => setSort(c.key)} className={clsx('hover:text-slate-800', sortKey === c.key && 'text-slate-900')}>
@@ -287,16 +353,16 @@ export default function RendimientoAnuncios() {
                 const sub = [productName(r.ad?.productKey), r.ad?.rubro?.replace(/-/g, ' ')].filter(Boolean).join(' · ');
                 return (
                   <tr key={r.adId} className="border-t border-slate-100 align-middle">
-                    <td className="py-2 pl-3 pr-2">
+                    {level === 'ad' && <td className="py-2 pl-3 pr-2">
                       <button type="button" onClick={() => setPlaying(r)} title="Ver el video"
                         className="relative block w-12 h-[5.25rem] rounded-md overflow-hidden bg-slate-200 group">
                         {thumb && <img src={thumb} alt="" referrerPolicy="no-referrer" className="w-full h-full object-cover" loading="lazy" />}
                         <span className="absolute inset-0 flex items-center justify-center text-white text-lg bg-black/25 opacity-0 group-hover:opacity-100">▶</span>
                       </button>
-                    </td>
-                    <td className="py-2 pr-3 max-w-[20rem]">
+                    </td>}
+                    <td className={clsx('py-2 pr-3', level === 'ad' ? 'max-w-[20rem]' : 'pl-3 max-w-[30rem]')}>
                       <div className="font-medium text-slate-800 truncate" title={r.name}>{r.name}</div>
-                      <div className="text-xs text-slate-500 truncate">{sub || '—'}</div>
+                      {level === 'ad' && <div className="text-xs text-slate-500 truncate">{sub || '—'}</div>}
                       {r.ad && <StatusBadge status={r.ad.status} />}
                     </td>
                     {COLS.map((c) => {
@@ -316,8 +382,9 @@ export default function RendimientoAnuncios() {
                       }
                       if (c.neutral) {
                         return (
-                          <td key={c.key} title={`${c.hint}${v == null && r.m.spend > 0 ? ` · gastó ${usd(r.m.spend)} sin demos` : ''}${few}${estNote}`}
-                            className={clsx('py-2 px-2 text-right tabular-nums whitespace-nowrap text-slate-700', few && 'italic')}>
+                          <td key={c.key} title={`${c.hint}${v == null && r.m.spend > 0 ? ` · gastó ${usd(r.m.spend)} sin ${c.key === 'costPerCustomer' ? 'clientes' : 'demos'}` : ''}${few}${estNote}`}
+                            className={clsx('py-2 px-2 text-right tabular-nums whitespace-nowrap', few && 'italic',
+                              c.key === 'profitUsd' ? (r.m.profitUsd >= 0 ? 'text-emerald-700 font-semibold' : 'text-red-700') : c.key === 'customers' && r.m.customers > 0 ? 'text-slate-900 font-semibold' : 'text-slate-700')}>
                             {v == null ? '—' : `${est ? '≈ ' : ''}${c.fmt(v)}`}
                           </td>
                         );
@@ -337,6 +404,7 @@ export default function RendimientoAnuncios() {
           </table>
         )}
       </div>
+      {!sales && <>
       <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
         {LEVELS.map((l) => <span key={l.label} className={clsx('px-2 py-0.5 rounded', l.cls)}>{l.label}</span>)}
         <span className="text-slate-400">
@@ -348,6 +416,13 @@ export default function RendimientoAnuncios() {
         {BLUES.map((b, i) => <span key={b} className={clsx('px-2 py-0.5 rounded', b)}>{['Menos', '', '', '', 'Más'][i] || '·'}</span>)}
         <span className="text-slate-400">Volumen (gasto, impresiones, chats, leads, interesados, demos, cerrados) comparado entre los anuncios de la tabla.</span>
       </div>
+      </>}
+      {sales && (
+        <div className="text-[11px] text-slate-400">
+          Clientes y Cobrado salen de las cuentas de la app: se las reconoce por el teléfono o el mail del contacto. El que se registró con otro teléfono y otro mail no aparece.
+          ≈ = contactos de un mensaje que comparten varios anuncios, repartidos según los chats de Meta. Con pocos clientes, una diferencia entre dos anuncios puede ser casualidad.
+        </div>
+      )}
       <div className="text-[11px] text-slate-400">
         Chats = conversaciones que cuenta Meta. Leads = los que llegaron a sales-hub y se reconocieron por el mensaje que deja escrito el anuncio
         o, en los anuncios a la web, por el link (utm_content). Demos = esos leads con demo agendada, en /agendar-demo, por el bot o por un vendedor.
@@ -393,7 +468,7 @@ function VideoModal({ row, productName, onClose }: { row: Row; productName: stri
             <button type="button" onClick={onClose} className="text-slate-400 hover:text-slate-700 text-xl leading-none" aria-label="Cerrar">×</button>
           </div>
           <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
-            {COLS.map((c) => (
+            {[...VIDEO_COLS, ...SALES_COLS.filter((c) => !VIDEO_COLS.some((v) => v.key === c.key))].map((c) => (
               <div key={c.key} className="flex justify-between gap-2 border-b border-slate-100 py-0.5" title={c.hint}>
                 <span className="text-slate-500">{c.label}</span>
                 <span className="tabular-nums font-medium">{c.fmt(m[c.key])}</span>

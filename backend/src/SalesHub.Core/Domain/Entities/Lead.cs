@@ -40,6 +40,20 @@ public class Lead
     /// <summary>Qué pasó: followed (lo seguimos) / already (ya lo seguíamos) / no_button / not_found.</summary>
     public string? IgFollowStatus { get; set; }
     /// <summary>
+    /// Primer anuncio que tocó (la landing lo recuerda 90 días). <see cref="AdId"/> es el que lo trajo cuando dejó
+    /// sus datos. null = el mismo.
+    /// </summary>
+    public string? FirstAdId { get; set; }
+    /// <summary>Cómo terminó la demo: "vino" / "no_vino" / "reprogramo". null = falta clasificarla.</summary>
+    public string? DemoOutcome { get; set; }
+    /// <summary>Por qué no compró (si vino): una clave de <c>DemoOutcomeService.Objections</c>.</summary>
+    public string? DemoObjection { get; set; }
+    /// <summary>De dónde salió el resultado ("abrió su cuenta el 30/11", "pidió cambiar el horario").</summary>
+    public string? DemoOutcomeNote { get; set; }
+    public DateTimeOffset? DemoOutcomeAt { get; set; }
+    /// <summary>"auto" = lo dedujo el sistema; "persona" = lo marcó alguien (el sistema no lo pisa).</summary>
+    public string? DemoOutcomeBy { get; set; }
+    /// <summary>
     /// IGSID (Instagram-scoped id) del contacto que nos escribió por DM a una cuenta propia de IG
     /// (Messenger Platform). Es a quién se le contesta por la Graph API; no es un teléfono.
     /// </summary>

@@ -110,6 +110,7 @@ public static class DependencyInjection
 
         // MRR / pagos / churn por app (tab Negocio del Dashboard).
         services.AddHttpClient<TenantMetricsService>();
+        services.AddScoped<DemoOutcomeService>();         // cuenta ↔ lead de anuncio y resultado de cada demo
 
         // Promos por calendario: cupón + landing en cada app + posteos (docs/promo-calendar).
         services.AddHttpClient("promos");

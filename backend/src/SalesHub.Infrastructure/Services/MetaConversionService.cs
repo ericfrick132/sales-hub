@@ -30,6 +30,8 @@ public static class MetaFunnel
 {
     public const string Qualified = "qualified";
     public const string DemoScheduled = "demo_scheduled";
+    /// <summary>Vino a la demo (Eric, 16/12/2026): lo marca una persona en CRM → Demos o lo deduce <see cref="DemoOutcomeService"/>.</summary>
+    public const string DemoAttended = "demo_attended";
 
     /// <summary>Flag del Centro de control que apaga/prende los avisos (sin fila = MetaCapi:Enabled).</summary>
     public const string FlagKey = "meta-capi";
@@ -37,7 +39,7 @@ public static class MetaFunnel
     /// <summary>Etiqueta que pone PublicDemoBookingController al agendar en la web.</summary>
     public const string WebBookedTag = "agendo-demo-web";
 
-    public static bool IsStage(string? stage) => stage is Qualified or DemoScheduled;
+    public static bool IsStage(string? stage) => stage is Qualified or DemoScheduled or DemoAttended;
 
     /// <summary>Pasos del guion closer que solo se alcanzan con el lead ya calificado (la llamada ofrecida en adelante).</summary>
     private static readonly HashSet<int> CloserQualifiedSteps = new()
@@ -239,7 +241,12 @@ public class MetaConversionService
             ExternalIdHash: Sha256(lead.Id.ToString("D")),
             LeadAdId: lead.Source == LeadSource.MetaLeadAd && long.TryParse(lead.ExternalId, out var lid) ? lid : null);
 
-        var names = stage == MetaFunnel.Qualified ? _opt.Events.Qualified : _opt.Events.DemoScheduled;
+        var names = stage switch
+        {
+            MetaFunnel.Qualified => _opt.Events.Qualified,
+            MetaFunnel.DemoAttended => _opt.Events.DemoAttended,
+            _ => _opt.Events.DemoScheduled,
+        };
         var systemOk = !string.IsNullOrWhiteSpace(names.System)
                        && ((id.PhoneHash ?? id.EmailHash) is not null || id.LeadAdId is not null);
         var messaging = id.CtwaClid is not null && !string.IsNullOrWhiteSpace(names.Messaging);

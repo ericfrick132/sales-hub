@@ -15,6 +15,12 @@ public class AppTenantConfiguration : IEntityTypeConfiguration<AppTenant>
         b.Property(x => x.Name).HasMaxLength(256);
         b.Property(x => x.Status).HasMaxLength(32).IsRequired();
         b.Property(x => x.Plan).HasMaxLength(128);
+        b.Property(x => x.TotalPaid).HasPrecision(14, 2);
+        b.Property(x => x.Phones).HasMaxLength(64);
+        b.Property(x => x.Email).HasMaxLength(256);
+        b.Property(x => x.AdId).HasMaxLength(64);
+        b.Property(x => x.LeadMatch).HasMaxLength(8);
+        b.HasIndex(x => x.LeadId).HasFilter("lead_id IS NOT NULL");
         b.Property(x => x.MonthlyAmount).HasPrecision(14, 2);
         b.Property(x => x.Currency).HasMaxLength(8).IsRequired();
         b.HasIndex(x => new { x.ProductKey, x.ExternalId }).IsUnique();

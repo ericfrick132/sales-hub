@@ -1,0 +1,176 @@
+using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using SalesHub.Core.Domain.Entities;
+using SalesHub.Core.Domain.Enums;
+using SalesHub.Infrastructure.Persistence;
+
+namespace SalesHub.Infrastructure.Services;
+
+/// <summary>
+/// Cierra el circuito anuncio → demo → cuenta → pago (Eric, 16/12/2026):
+///  1. Le busca a cada cuenta de las apps su contacto en sales-hub, por teléfono o mail. Las apps casi nunca guardan el
+///     anuncio en el alta (GymHero: 3 de 55), y el contacto sí lo tiene.
+///  2. Deduce cómo terminó cada demo con lo que ya está escrito: abrió la cuenta, le mandaron la invitación después de la
+///     llamada, o pidió cambiar el horario. Lo que no se puede saber queda sin clasificar para que lo marque una persona
+///     en CRM → Demos. Lo que marcó una persona no se pisa nunca.
+/// </summary>
+public class DemoOutcomeService
+{
+    public const string Came = "vino", NoShow = "no_vino", Moved = "reprogramo";
+    public static readonly string[] Outcomes = { Came, NoShow, Moved };
+
+    /// <summary>Por qué no compró el que vino a la demo.</summary>
+    public static readonly Dictionary<string, string> Objections = new(StringComparer.Ordinal)
+    {
+        ["precio"] = "Precio", ["pensarlo"] = "Lo tiene que pensar", ["socio"] = "Lo decide con un socio",
+        ["funcion"] = "Le falta una función", ["otro-sistema"] = "Ya usa otro sistema",
+        ["todavia-no"] = "Arranca más adelante", ["no-califica"] = "No era para él", ["otro"] = "Otro motivo",
+    };
+
+    private static readonly RegexOptions Rx = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled;
+    /// <summary>Lo que escribe el contacto cuando no puede a esa hora.</summary>
+    private static readonly Regex MovedRx = new(
+        @"no (voy a |iba a )?pod(er|ía|ia)|no p(ude|uedo|uede)\b|pospon|reprogram|otro (momento|d[ií]a|horario)|imprevisto|inconveniente|complic(a|o|ó|ado|ada)\b|m[aá]s tarde\b|me qued(a|ar[ií]a) mejor", Rx);
+    /// <summary>Lo que le escribe el vendedor al terminar la llamada: los datos para abrirle la cuenta o para pagar.</summary>
+    private static readonly Regex ClosedCallRx = new(
+        @"te mand[eé] (a tu correo |al mail )?la invitaci[oó]n|mand[eé] la invitaci[oó]n|habilitarte la prueba|nombre del gimnasio|nuestro alias|el alias nuestro|ah[ií] te mand[eé]", Rx);
+
+    private readonly ApplicationDbContext _db;
+    private readonly MetaConversionQueue _meta;
+    private readonly ILogger<DemoOutcomeService> _log;
+
+    public DemoOutcomeService(ApplicationDbContext db, MetaConversionQueue meta, ILogger<DemoOutcomeService> log)
+    {
+        _db = db; _meta = meta; _log = log;
+    }
+
+    public async Task RunAsync(CancellationToken ct)
+    {
+        var linked = await LinkTenantsAsync(ct);
+        var inferred = await InferAsync(ct);
+        _log.LogInformation("Demos: {Linked} cuentas con su contacto, {Inferred} demos clasificadas solas", linked, inferred);
+    }
+
+    /// <summary>
+    /// Cuenta → contacto por los últimos 8 dígitos del teléfono o por el mail (el de la reserva, el del guion o uno que
+    /// haya escrito en el chat). El contacto tiene que ser anterior al alta (hasta un día después, por las altas que hace
+    /// el vendedor en la llamada): al que ya era cliente y después tocó un anuncio no lo trajo el anuncio. Entre varios,
+    /// primero el que vino de un anuncio y después el más viejo.
+    /// </summary>
+    public async Task<int> LinkTenantsAsync(CancellationToken ct)
+    {
+        const string sql = """
+            WITH t AS (
+                SELECT id, product_key, created_at, lower(email) AS email, string_to_array(phones, ',') AS phones
+                FROM app_tenants WHERE status <> 'deleted' AND created_at IS NOT NULL AND (phones IS NOT NULL OR email IS NOT NULL)
+            ), lp AS (
+                SELECT l.id, l.product_key, l.ad_id, l.created_at,
+                       right(regexp_replace(coalesce(nullif(l.whatsapp_phone, ''), l.raw_phone, ''), '\D', '', 'g'), 8) AS p8
+                FROM leads l WHERE l.product_key IN (SELECT DISTINCT product_key FROM t)
+            ), le AS (
+                SELECT l.id, l.product_key, l.ad_id, l.created_at, lower(x.email) AS email
+                FROM leads l CROSS JOIN LATERAL (
+                    SELECT o.email FROM lead_onboardings o WHERE o.lead_id = l.id AND o.email LIKE '%@%'
+                    UNION SELECT substring(l.web_request_json::text FROM '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z][A-Za-z]+')
+                    UNION SELECT (regexp_matches(m.text, '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z][A-Za-z]+', 'g'))[1]
+                          FROM conversation_messages m WHERE m.lead_id = l.id AND m.direction = 1 AND m.text LIKE '%@%'
+                ) x
+                WHERE x.email IS NOT NULL AND (l.ad_id IS NOT NULL OR l.demo_scheduled_at IS NOT NULL)
+                  AND l.product_key IN (SELECT DISTINCT product_key FROM t)
+            ), le_ok AS (
+                -- El que escribió muchos mails distintos no es un cliente: es un número nuestro cargando cuentas ajenas.
+                SELECT * FROM le WHERE id IN (SELECT id FROM le GROUP BY id HAVING count(DISTINCT email) <= 3)
+            ), cand AS (
+                SELECT t.id AS tenant_id, lp.id AS lead_id, 'tel' AS how, lp.ad_id, lp.created_at
+                FROM t JOIN lp ON lp.product_key = t.product_key AND length(lp.p8) = 8 AND lp.p8 = ANY (t.phones)
+                WHERE lp.created_at <= t.created_at + interval '1 day'
+                UNION ALL
+                SELECT t.id, le.id, 'mail', le.ad_id, le.created_at
+                FROM t JOIN le_ok le ON le.product_key = t.product_key AND le.email = t.email
+                WHERE le.created_at <= t.created_at + interval '1 day'
+            ), best AS (
+                SELECT DISTINCT ON (tenant_id) tenant_id, lead_id, how FROM cand
+                ORDER BY tenant_id, (ad_id IS NULL), created_at
+            )
+            UPDATE app_tenants a SET lead_id = best.lead_id, lead_match = best.how
+            FROM best WHERE a.id = best.tenant_id AND (a.lead_id IS DISTINCT FROM best.lead_id OR a.lead_match IS DISTINCT FROM best.how)
+            """;
+        _db.Database.SetCommandTimeout(120);
+        await _db.Database.ExecuteSqlRawAsync(sql, ct);
+
+        // El formulario de la demo no pide el nombre: cuando abre la cuenta, el contacto pasa a llamarse como el gimnasio.
+        await _db.Database.ExecuteSqlRawAsync("""
+            UPDATE leads l SET name = left(a.name, 256), updated_at = now()
+            FROM app_tenants a WHERE a.lead_id = l.id AND a.name IS NOT NULL AND a.name <> ''
+              AND lower(trim(coalesce(l.name, ''))) IN ('', 'lead', 'contacto whatsapp')
+            """, ct);
+        return await _db.AppTenants.CountAsync(t => t.LeadId != null && t.Status != "deleted", ct);
+    }
+
+    /// <summary>Clasifica las demos que ya pasaron (últimos 60 días) y que nadie marcó.</summary>
+    public async Task<int> InferAsync(CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var since = now.AddDays(-60);
+        var ended = now.AddHours(-1);
+        // También se revisan las que el sistema ya había puesto: "pidió otro horario" pasa a "vino" si después se hizo.
+        var leads = await _db.Leads
+            .Where(l => l.DemoScheduledAt != null && l.DemoScheduledAt > since && l.DemoScheduledAt < ended
+                        && (l.DemoOutcome == null || (l.DemoOutcomeBy == "auto" && l.DemoOutcome != Came))
+                        && !l.Tags.Contains("sandbox"))
+            .ToListAsync(ct);
+        if (leads.Count == 0) return 0;
+        var ids = leads.Select(l => l.Id).ToList();
+        var tenants = (await _db.AppTenants.AsNoTracking().Where(t => t.LeadId != null && ids.Contains(t.LeadId.Value)).ToListAsync(ct))
+            .ToLookup(t => t.LeadId!.Value);
+        var messages = (await _db.ConversationMessages.AsNoTracking()
+                .Where(m => ids.Contains(m.LeadId) && m.Timestamp > since)
+                .Select(m => new { m.LeadId, m.Direction, m.Text, m.Timestamp }).ToListAsync(ct))
+            .ToLookup(m => m.LeadId);
+
+        var n = 0;
+        foreach (var l in leads)
+        {
+            var at = l.DemoScheduledAt!.Value;
+            var msgs = messages[l.Id].Select(m => (Inbound: m.Direction == MessageDirection.Inbound, Text: m.Text ?? "", At: m.Timestamp)).ToList();
+            var (outcome, note) = Infer(at, tenants[l.Id].ToList(), msgs);
+            if (outcome is null || outcome == l.DemoOutcome) continue;
+            l.DemoOutcome = outcome; l.DemoOutcomeNote = note; l.DemoOutcomeBy = "auto"; l.DemoOutcomeAt = now;
+            n++;
+            if (outcome == Came) _meta.Enqueue(l.Id, new[] { MetaFunnel.DemoAttended }, "auto");
+        }
+        if (n > 0) await _db.SaveChangesAsync(ct);
+        return n;
+    }
+
+    /// <summary>La regla, sin base de datos. Primero lo que prueba que la demo se hizo; pedir otro horario, al final.</summary>
+    public static (string? Outcome, string? Note) Infer(DateTimeOffset demoAt, IReadOnlyList<AppTenant> tenants,
+        IReadOnlyList<(bool Inbound, string Text, DateTimeOffset At)> messages)
+    {
+        static string Day(DateTimeOffset d) => d.ToOffset(TimeSpan.FromHours(-3)).ToString("dd/MM");
+        var opened = tenants.Where(t => t.CreatedAt >= demoAt.AddHours(-1)).OrderBy(t => t.CreatedAt).FirstOrDefault();
+        if (opened is not null) return (Came, $"Abrió su cuenta el {Day(opened.CreatedAt!.Value)}");
+        var after = messages.FirstOrDefault(m => !m.Inbound && m.At > demoAt.AddMinutes(10) && m.At < demoAt.AddHours(6) && ClosedCallRx.IsMatch(m.Text));
+        if (after.Text is not null) return (Came, "Después de la llamada le mandaron los datos para empezar");
+        var moved = messages.FirstOrDefault(m => m.Inbound && m.At > demoAt.AddHours(-24) && m.At < demoAt.AddHours(30) && MovedRx.IsMatch(m.Text));
+        if (moved.Text is not null) return (Moved, "Avisó que no podía a esa hora");
+        return (null, null);
+    }
+
+    /// <summary>Lo marca una persona.</summary>
+    public async Task<Lead?> SetAsync(Guid leadId, string? outcome, string? objection, string? note, CancellationToken ct)
+    {
+        var l = await _db.Leads.FirstOrDefaultAsync(x => x.Id == leadId && x.DemoScheduledAt != null, ct);
+        if (l is null) return null;
+        var before = l.DemoOutcome;
+        l.DemoOutcome = outcome;
+        l.DemoObjection = outcome == Came ? objection : null;
+        l.DemoOutcomeNote = string.IsNullOrWhiteSpace(note) ? null : note.Trim()[..Math.Min(note.Trim().Length, 256)];
+        l.DemoOutcomeBy = outcome is null ? null : "persona";
+        l.DemoOutcomeAt = outcome is null ? null : DateTimeOffset.UtcNow;
+        await _db.SaveChangesAsync(ct);
+        if (outcome == Came && before != Came) _meta.Enqueue(l.Id, new[] { MetaFunnel.DemoAttended }, "persona");
+        return l;
+    }
+}

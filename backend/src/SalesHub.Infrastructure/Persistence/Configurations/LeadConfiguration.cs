@@ -50,6 +50,12 @@ public class LeadConfiguration : IEntityTypeConfiguration<Lead>
         b.Property(x => x.Types).HasColumnType("text[]");
         b.Property(x => x.Tags).HasColumnType("text[]").HasDefaultValueSql("'{}'");
         b.Property(x => x.AdId).HasMaxLength(64);
+        b.Property(x => x.FirstAdId).HasMaxLength(64);
+        b.Property(x => x.DemoOutcome).HasMaxLength(16);
+        b.Property(x => x.DemoObjection).HasMaxLength(24);
+        b.Property(x => x.DemoOutcomeNote).HasMaxLength(256);
+        b.Property(x => x.DemoOutcomeBy).HasMaxLength(16);
+        b.HasIndex(x => x.DemoScheduledAt).HasFilter("demo_scheduled_at IS NOT NULL");
         b.Property(x => x.AdTitle).HasMaxLength(256);
         b.Property(x => x.AdSourceUrl).HasMaxLength(512);
         b.Property(x => x.CtwaClid).HasMaxLength(256);

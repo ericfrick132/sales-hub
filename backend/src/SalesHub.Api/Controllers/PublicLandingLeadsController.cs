@@ -87,7 +87,8 @@ public class PublicLandingLeadsController : ControllerBase
                 {
                     lead.Notes = note;
                     if (!lead.Tags.Contains("pidio-demo-web")) lead.Tags.Add("pidio-demo-web");
-                    lead.AdId ??= PublicDemoBookingController.AdIdFrom(req.Attribution);
+                    lead.AdId ??= PublicDemoBookingController.AdIdFrom(req.Attribution) ?? PublicDemoBookingController.FirstAdIdFrom(req.Attribution);
+                    lead.FirstAdId ??= PublicDemoBookingController.FirstAdIdFrom(req.Attribution);
                     lead.RawDataJson = JsonSerializer.Serialize(req with { Website = null });
                     lead.WebRequestAt = DateTimeOffset.UtcNow;
                     lead.WebRequestJson = lead.RawDataJson;
@@ -105,7 +106,8 @@ public class PublicLandingLeadsController : ControllerBase
                 {
                     lead.Notes = string.IsNullOrWhiteSpace(lead.Notes) ? note : $"{lead.Notes}\n{note}";
                     if (!lead.Tags.Contains("pidio-demo-web")) lead.Tags.Add("pidio-demo-web");
-                    lead.AdId ??= PublicDemoBookingController.AdIdFrom(req.Attribution);
+                    lead.AdId ??= PublicDemoBookingController.AdIdFrom(req.Attribution) ?? PublicDemoBookingController.FirstAdIdFrom(req.Attribution);
+                    lead.FirstAdId ??= PublicDemoBookingController.FirstAdIdFrom(req.Attribution);
                     // Pedido nuevo: vuelve arriba en "Pedidos web" y queda "Sin llamar" desde ahora.
                     lead.WebRequestAt = DateTimeOffset.UtcNow;
                     lead.WebRequestJson = JsonSerializer.Serialize(req with { Website = null });

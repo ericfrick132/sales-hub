@@ -25,9 +25,11 @@ public class TenantMetricsWorker : BackgroundService
             {
                 using var scope = _scopes.CreateScope();
                 await scope.ServiceProvider.GetRequiredService<TenantMetricsService>().SyncAllAsync(ct);
+                // Con las cuentas al día: de qué lead (y anuncio) vino cada una, y cómo terminaron las demos.
+                await scope.ServiceProvider.GetRequiredService<DemoOutcomeService>().RunAsync(ct);
             }
             catch (Exception ex) { _log.LogError(ex, "TenantMetricsWorker tick failed"); }
-            await Task.Delay(TimeSpan.FromHours(3), ct);
+            await Task.Delay(TimeSpan.FromHours(1), ct);
         }
     }
 }

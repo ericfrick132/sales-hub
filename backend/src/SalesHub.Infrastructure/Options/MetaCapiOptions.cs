@@ -51,6 +51,9 @@ public class MetaCapiOptions
         /// por system_generated. Para probar business_messaging, cargar un nombre en Messaging.
         /// </summary>
         public StageNames DemoScheduled { get; set; } = new() { Messaging = "", System = "Schedule" };
+
+        /// <summary>Vino a la demo. Meta no tiene un evento estándar para eso: va como evento personalizado.</summary>
+        public StageNames DemoAttended { get; set; } = new() { Messaging = "", System = "DemoAsistida" };
     }
 
     public class StageNames

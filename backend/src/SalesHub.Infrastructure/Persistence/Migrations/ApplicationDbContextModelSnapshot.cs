@@ -283,6 +283,11 @@ namespace SalesHub.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("AdId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("ad_id");
+
                     b.Property<DateTimeOffset?>("CancelledAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("cancelled_at");
@@ -296,6 +301,11 @@ namespace SalesHub.Infrastructure.Persistence.Migrations
                         .HasMaxLength(8)
                         .HasColumnType("character varying(8)")
                         .HasColumnName("currency");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("email");
 
                     b.Property<string>("ExternalId")
                         .IsRequired()
@@ -311,6 +321,15 @@ namespace SalesHub.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_seen_at");
 
+                    b.Property<Guid?>("LeadId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("lead_id");
+
+                    b.Property<string>("LeadMatch")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("lead_match");
+
                     b.Property<decimal>("MonthlyAmount")
                         .HasPrecision(14, 2)
                         .HasColumnType("numeric(14,2)")
@@ -320,6 +339,11 @@ namespace SalesHub.Infrastructure.Persistence.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)")
                         .HasColumnName("name");
+
+                    b.Property<string>("Phones")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("phones");
 
                     b.Property<string>("Plan")
                         .HasMaxLength(128)
@@ -338,8 +362,17 @@ namespace SalesHub.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(32)")
                         .HasColumnName("status");
 
+                    b.Property<decimal>("TotalPaid")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("total_paid");
+
                     b.HasKey("Id")
                         .HasName("pk_app_tenants");
+
+                    b.HasIndex("LeadId")
+                        .HasDatabaseName("ix_app_tenants_lead_id")
+                        .HasFilter("lead_id IS NOT NULL");
 
                     b.HasIndex("ProductKey", "ExternalId")
                         .IsUnique()
@@ -2786,6 +2819,30 @@ namespace SalesHub.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("demo_meet_url");
 
+                    b.Property<string>("DemoObjection")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("demo_objection");
+
+                    b.Property<string>("DemoOutcome")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("demo_outcome");
+
+                    b.Property<DateTimeOffset?>("DemoOutcomeAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("demo_outcome_at");
+
+                    b.Property<string>("DemoOutcomeBy")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("demo_outcome_by");
+
+                    b.Property<string>("DemoOutcomeNote")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("demo_outcome_note");
+
                     b.Property<DateTimeOffset?>("DemoReminder10mFor")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("demo_reminder10m_for");
@@ -2807,6 +2864,11 @@ namespace SalesHub.Infrastructure.Persistence.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)")
                         .HasColumnName("facebook_url");
+
+                    b.Property<string>("FirstAdId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("first_ad_id");
 
                     b.Property<DateTimeOffset?>("FirstReplyAt")
                         .HasColumnType("timestamp with time zone")
@@ -3075,6 +3137,10 @@ namespace SalesHub.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("CreatedAt")
                         .HasDatabaseName("ix_leads_created_at");
+
+                    b.HasIndex("DemoScheduledAt")
+                        .HasDatabaseName("ix_leads_demo_scheduled_at")
+                        .HasFilter("demo_scheduled_at IS NOT NULL");
 
                     b.HasIndex("InstagramScopedId")
                         .HasDatabaseName("ix_leads_instagram_scoped_id")

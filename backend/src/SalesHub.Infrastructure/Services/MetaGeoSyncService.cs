@@ -80,8 +80,10 @@ public class MetaGeoSyncService
         DateOnly? minFrom = null;
         foreach (var acct in accounts)
         {
-            var hasRows = await _db.MetaGeoDaily.AnyAsync(x => x.AccountId == acct, ct);
-            var span = Math.Clamp(days ?? (hasRows ? ResyncDays : BackfillDays), 1, BackfillDays);
+            var last = await _db.MetaGeoDaily.Where(x => x.AccountId == acct).MaxAsync(x => (DateOnly?)x.Date, ct);
+            // Si quedó atrás (el token venció el 11/12/2026 y faltaron 5 días de gasto), recupera desde el último día.
+            var behind = last is { } d ? today.DayNumber - d.DayNumber + ResyncDays : BackfillDays;
+            var span = Math.Clamp(days ?? Math.Max(ResyncDays, behind), 1, BackfillDays);
             var from = today.AddDays(-(span - 1));
             if (minFrom is null || from < minFrom) minFrom = from;
             // Ventanas de 10 días: respuestas chicas y si una falla no se pierde todo.
