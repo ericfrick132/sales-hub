@@ -234,7 +234,8 @@ public class GoogleCalendarClient
                 attendees = (always ?? AlwaysInvite).Prepend(attendeeEmail)
                     .Where(e => !string.IsNullOrWhiteSpace(e))
                     .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .Select(e => new { email = e })
+                    // Al que organiza Google no le manda mail, y sin esto la ve "sin responder" (apagada) en su calendario.
+                    .Select(e => new { email = e, responseStatus = string.Equals(e, s.Email, StringComparison.OrdinalIgnoreCase) ? "accepted" : "needsAction" })
                     .ToArray(),
                 conferenceData = new { createRequest = new { requestId = Guid.NewGuid().ToString("N"), conferenceSolutionKey = new { type = "hangoutsMeet" } } },
                 reminders = new { useDefault = true },
