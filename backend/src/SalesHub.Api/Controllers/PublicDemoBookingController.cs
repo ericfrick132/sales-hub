@@ -40,7 +40,7 @@ public class PublicDemoBookingController : ControllerBase
 {
     /// <summary>
     /// GymHero (demo, con las preguntas que definen su plan) y EFCloud (llamada por un proyecto a medida,
-    /// con las suyas: qué quiere construir, en qué etapa está y presupuesto). Otra app necesita las suyas.
+    /// con las suyas: qué quiere construir y en qué etapa está). Otra app necesita las suyas.
     /// </summary>
     private static readonly HashSet<string> Products = new(StringComparer.Ordinal) { "gymhero", DemoScheduling.Agency };
 
@@ -180,12 +180,12 @@ public class PublicDemoBookingController : ControllerBase
     /// <param name="Members">Cuántos socios tiene. Opcional: el formulario de antes no la preguntaba.</param>
     /// <param name="Build">EFCloud: qué quiere construir (texto libre).</param>
     /// <param name="Stage">EFCloud: en qué etapa está.</param>
-    /// <param name="Budget">EFCloud: presupuesto en dólares.</param>
+    /// <param name="Budget">EFCloud: presupuesto en dólares, opcional.</param>
     public record Answers(string? Center, string? Sites, string? Routines, string? Access, string? Payments = null,
         string? Members = null, string? Build = null, string? Stage = null, string? Budget = null);
 
     /// <param name="Summary">Las respuestas en una línea, para el vendedor.</param>
-    /// <param name="Plan">Plan sugerido (EFCloud: el presupuesto).</param>
+    /// <param name="Plan">Plan sugerido (EFCloud: el presupuesto, o vacío).</param>
     /// <param name="Tag">Etiqueta del lead según si califica; null si no se sabe.</param>
     public sealed record Reading(string Summary, string Plan, string? Tag);
 
@@ -197,9 +197,12 @@ public class PublicDemoBookingController : ControllerBase
         {
             var build = Clip(a.Build, 300);
             if (build is null || build.Length < MinBuildLength
-                || a.Stage is null || !Stages.TryGetValue(a.Stage, out var stage)
-                || a.Budget is null || !Budgets.TryGetValue(a.Budget, out var budget)) return null;
-            return new Reading($"Quiere construir: {build.TrimEnd('.')}. {stage}. Presupuesto: {budget}.", $"Presupuesto: {budget}", null);
+                || a.Stage is null || !Stages.TryGetValue(a.Stage, out var stage)) return null;
+            // El formulario ya no pregunta el presupuesto (Eric, 16/12/2026); si una página vieja lo manda, se guarda.
+            string? budget = null;
+            if (a.Budget is not null && !Budgets.TryGetValue(a.Budget, out budget)) return null;
+            return new Reading($"Quiere construir: {build.TrimEnd('.')}. {stage}.{(budget is null ? "" : $" Presupuesto: {budget}.")}",
+                budget is null ? "" : $"Presupuesto: {budget}", null);
         }
 
         if (a.Center is null || !Centers.TryGetValue(a.Center, out var center)
