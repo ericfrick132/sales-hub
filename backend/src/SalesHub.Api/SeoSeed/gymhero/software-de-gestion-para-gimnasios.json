@@ -1,0 +1,33 @@
+{
+  "siteKey": "gymhero",
+  "slug": "software-de-gestion-para-gimnasios",
+  "title": "Cómo elegir un sistema para gimnasios: guía y checklist",
+  "metaDescription": "Cómo elegir un sistema para gimnasios: qué preguntar sobre cobros, acceso, reservas y precio, cómo probarlo en una semana y un checklist para decidir.",
+  "targetKeyword": "sistema para gimnasios",
+  "contentType": "Guide",
+  "publishedAt": "2026-06-08",
+  "takeOver": true,
+  "faq": [
+    {
+      "question": "¿Qué es un sistema para gimnasios?",
+      "answer": "Es un programa que junta en un solo lugar a los socios, sus cuotas y vencimientos, el control de acceso y las reservas de clases. Reemplaza la planilla, el cuaderno y los mensajes sueltos."
+    },
+    {
+      "question": "¿Conviene un programa instalado en la computadora o uno online?",
+      "answer": "Uno online se usa desde cualquier computadora o celular y no depende de una sola PC. Uno instalado funciona aunque se corte internet, pero los datos quedan en ese equipo y hay que hacer copias. Si tus socios van a pagar y reservar desde el celular, necesitás uno online."
+    },
+    {
+      "question": "¿Cuánto cuesta un sistema para gimnasios?",
+      "answer": "Depende de cómo cobre: abono fijo, escalones según la cantidad de socios o comisión por cuota. En GymHero los planes pagos arrancan en $50.000 por mes con socios ilimitados, y hay un plan gratis hasta 30 socios. Compará siempre con tu cantidad de socios y sumá lo que se paga aparte."
+    },
+    {
+      "question": "¿Un gimnasio chico necesita un sistema?",
+      "answer": "Si tenés pocos socios y todos pagan en el mostrador, una planilla ordenada puede alcanzar. Empieza a convenir cuando no sabés de memoria quién debe, cuando cobrás por varios medios o cuando las reservas te llenan el WhatsApp."
+    },
+    {
+      "question": "¿Cuánto se tarda en cambiar de sistema?",
+      "answer": "Los socios se pasan con un Excel que tenga el plan y la fecha del último pago. Lo que lleva más tiempo es volver a armar rutinas y clases, y que cada socio adhiera de nuevo el débito automático, porque esa adhesión no se transfiere entre sistemas."
+    }
+  ],
+  "jsonLd": "{\"@context\": \"https://schema.org\", \"@graph\": [{\"@type\": \"Article\", \"headline\": \"Cómo elegir un sistema para gimnasios: guía y checklist\", \"description\": \"Cómo elegir un sistema para gimnasios: qué preguntar sobre cobros, acceso, reservas y precio, cómo probarlo en una semana y un checklist para decidir.\", \"datePublished\": \"2026-06-08\", \"dateModified\": \"2026-12-15\", \"inLanguage\": \"es-AR\", \"author\": {\"@type\": \"Organization\", \"name\": \"GymHero\", \"url\": \"https://gymhero.fitness\"}, \"publisher\": {\"@type\": \"Organization\", \"name\": \"GymHero\", \"url\": \"https://gymhero.fitness\"}, \"mainEntityOfPage\": \"https://gymhero.fitness/blog/software-de-gestion-para-gimnasios/\"}, {\"@type\": \"BreadcrumbList\", \"itemListElement\": [{\"@type\": \"ListItem\", \"position\": 1, \"name\": \"Inicio\", \"item\": \"https://gymhero.fitness/\"}, {\"@type\": \"ListItem\", \"position\": 2, \"name\": \"Blog\", \"item\": \"https://gymhero.fitness/blog/\"}, {\"@type\": \"ListItem\", \"position\": 3, \"name\": \"Cómo elegir un sistema para gimnasios: guía y checklist\", \"item\": \"https://gymhero.fitness/blog/software-de-gestion-para-gimnasios/\"}]}, {\"@type\": \"FAQPage\", \"mainEntity\": [{\"@type\": \"Question\", \"name\": \"¿Qué es un sistema para gimnasios?\", \"acceptedAnswer\": {\"@type\": \"Answer\", \"text\": \"Es un programa que junta en un solo lugar a los socios, sus cuotas y vencimientos, el control de acceso y las reservas de clases. Reemplaza la planilla, el cuaderno y los mensajes sueltos.\"}}, {\"@type\": \"Question\", \"name\": \"¿Conviene un programa instalado en la computadora o uno online?\", \"acceptedAnswer\": {\"@type\": \"Answer\", \"text\": \"Uno online se usa desde cualquier computadora o celular y no depende de una sola PC. Uno instalado funciona aunque se corte internet, pero los datos quedan en ese equipo y hay que hacer copias. Si tus socios van a pagar y reservar desde el celular, necesitás uno online.\"}}, {\"@type\": \"Question\", \"name\": \"¿Cuánto cuesta un sistema para gimnasios?\", \"acceptedAnswer\": {\"@type\": \"Answer\", \"text\": \"Depende de cómo cobre: abono fijo, escalones según la cantidad de socios o comisión por cuota. En GymHero los planes pagos arrancan en $50.000 por mes con socios ilimitados, y hay un plan gratis hasta 30 socios. Compará siempre con tu cantidad de socios y sumá lo que se paga aparte.\"}}, {\"@type\": \"Question\", \"name\": \"¿Un gimnasio chico necesita un sistema?\", \"acceptedAnswer\": {\"@type\": \"Answer\", \"text\": \"Si tenés pocos socios y todos pagan en el mostrador, una planilla ordenada puede alcanzar. Empieza a convenir cuando no sabés de memoria quién debe, cuando cobrás por varios medios o cuando las reservas te llenan el WhatsApp.\"}}, {\"@type\": \"Question\", \"name\": \"¿Cuánto se tarda en cambiar de sistema?\", \"acceptedAnswer\": {\"@type\": \"Answer\", \"text\": \"Los socios se pasan con un Excel que tenga el plan y la fecha del último pago. Lo que lleva más tiempo es volver a armar rutinas y clases, y que cada socio adhiera de nuevo el débito automático, porque esa adhesión no se transfiere entre sistemas.\"}}]}]}"
+}

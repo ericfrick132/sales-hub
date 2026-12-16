@@ -2,7 +2,7 @@
 
 Si tenés un gimnasio, un box o un estudio y todavía cobrás con una planilla de Excel y transferencias que después perseguís por WhatsApp, ya conocés el problema: la morosidad se te escapa, no sabés quién está al día cuando entra por la puerta y las clases se llenan (o se vacían) sin que te enteres. Un buen software de gestión resuelve eso. Uno malo te agrega trabajo.
 
-Esta guía no es una lista de “los 10 mejores”. Es un repaso de qué tiene que resolver el sistema, con qué criterios compararlo y cómo se paran las opciones que hay en el mercado argentino a septiembre de 2026. La escribimos desde [GymHero](/), así que vas a notar de qué lado estamos; los datos de la competencia salen de sus propios sitios y los citamos como tales.
+Esta guía no es una lista de “los 10 mejores”. Es un repaso de qué tiene que resolver el sistema, con qué criterios compararlo y cómo se paran las opciones que hay en el mercado argentino a septiembre de 2026. La escribimos desde GymHero, un [software para gimnasios en Argentina](https://gymhero.fitness/), así que vas a notar de qué lado estamos; los datos de la competencia salen de sus propios sitios y los citamos como tales.
 
 ## Qué tiene que resolver un software de gestión de gimnasio
 
@@ -46,7 +46,7 @@ Lo que dice cada proveedor sobre sí mismo, según su sitio (septiembre 2026). N
 
 | Software | Qué destaca (según su sitio, septiembre 2026) | Precio publicado |
 | --- | --- | --- |
-| GymHero | Semáforo de socios con QR en recepción, débito automático y cobros por MercadoPago, recordatorios de pago y de clases por WhatsApp, reservas desde el celular con cupos, app para socios en iPhone y Android, control de acceso opcional por huella o reconocimiento facial, rutinas y planificador (Coaching Pro), reportes. Equipo en Buenos Aires, setup asistido en 1 día. | Gratis para siempre hasta 30 socios activos, sin tarjeta (5 % de comisión en cobros online por Mercado Pago); Starter ARS 50.000/mes; Coaching Pro (rutinas) ARS 69.000/mes; Multi-sede (hasta 3 sedes) ARS 99.000/mes. Planes pagos sin comisión, con 50 mensajes de WhatsApp de prueba por mes; WhatsApp ilimitado, extra de ARS 10.000/mes. |
+| GymHero | Semáforo de socios con QR en recepción, débito automático y cobros por MercadoPago, recordatorios de pago y de clases por WhatsApp, reservas desde el celular con cupos, app para socios en iPhone y Android, reportes y, desde Coaching Pro, rutinas, planificador y control de acceso por huella o reconocimiento facial. Equipo en Buenos Aires, setup asistido en 1 día. | Gratis para siempre hasta 30 socios activos, sin tarjeta (5 % de comisión en cobros online por Mercado Pago); Starter ARS 50.000/mes; Coaching Pro (rutinas) ARS 69.000/mes; Multi-sede (hasta 3 sedes) ARS 99.000/mes. Planes pagos sin comisión, con 50 mensajes de WhatsApp de prueba por mes; WhatsApp ilimitado, extra de ARS 10.000/mes. |
 | About a Gym | Control de acceso con QR, soporte por WhatsApp, "500+ gimnasios". | ARS 20.000/mes |
 | GymFlow | 15+ módulos, facturación AFIP, control de acceso, app para alumnos. | Consultar |
 | AccesoGym | Control de acceso, pagos, turnos y membresías. | Consultar |

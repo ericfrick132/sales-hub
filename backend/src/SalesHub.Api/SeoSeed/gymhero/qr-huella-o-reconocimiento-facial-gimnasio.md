@@ -124,6 +124,7 @@ La huella y la cara no son un dato más: identifican a una persona y, a diferenc
 ## Cuánto cuesta cada opción
 
 - **QR:** incluido en los planes pagos de GymHero, desde Starter a ARS 50.000 por mes. El plan Gratis no trae control de acceso.
+- **Huella y reconocimiento facial:** desde el plan Coaching Pro, a ARS 69.000 por mes, más el equipo.
 - **Huella y reconocimiento facial:** al plan se suma el equipo, que comprás aparte al proveedor que elijas. Pedí presupuesto con el modelo exacto que te recomendemos.
 - **Molinete:** es otra compra aparte, y tiene que conectarse a un equipo de huella o facial compatible.
 

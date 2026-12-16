@@ -164,12 +164,14 @@ public static class SeoSeedImporter
             return Outcome.Created;
         }
 
-        if (!string.Equals(existing.GeneratedBy, GeneratedByMarker, StringComparison.Ordinal))
+        // "takeOver": true → el archivo pasa a ser la fuente de un artículo que escribió el motor (misma URL).
+        if (!string.Equals(existing.GeneratedBy, GeneratedByMarker, StringComparison.Ordinal) && !seed.TakeOver)
         {
             log.LogInformation("SeoSeed: {SiteKey}/{Slug} ya existe con GeneratedBy='{GeneratedBy}', no se toca",
                 site.ProductKey, slug, existing.GeneratedBy);
             return Outcome.Skipped;
         }
+        existing.GeneratedBy = GeneratedByMarker;
 
         // Nuestro: pisamos el contenido, conservamos Id/CreatedAt/PublishedAt/Status.
         existing.TargetKeyword = targetKeyword;
@@ -263,6 +265,8 @@ public static class SeoSeedImporter
         public string? ContentType { get; set; }
         public string? PublishedAt { get; set; }
         public List<SeedFaq>? Faq { get; set; }
+        /// <summary>Permite pisar un artículo existente que no salió de esta carpeta.</summary>
+        public bool TakeOver { get; set; }
         /// <summary>String con el JSON-LD, o directamente el objeto JSON (se guarda su texto crudo).</summary>
         public JsonElement? JsonLd { get; set; }
 

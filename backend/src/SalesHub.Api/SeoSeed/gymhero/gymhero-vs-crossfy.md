@@ -5,7 +5,7 @@ Si estás buscando un sistema para tu gimnasio o tu box, tarde o temprano te vas
 ## Resumen en 30 segundos
 
 - **Precio:** Crossfy publica ARS 80.000 por mes en su plan mensual (ARS 57.500 por mes si pagás un año adelantado). GymHero tiene un plan Gratis para siempre (hasta 30 socios activos) y sus planes pagos arrancan en ARS 50.000 por mes con el Starter y suben a ARS 69.000 con Coaching Pro, que agrega rutinas. En el plan pago base, GymHero es un 37% más barato; con rutinas, la diferencia se achica.
-- **Control de acceso:** GymHero incluye semáforo con QR en recepción desde el plan Starter y se integra con lector de huella y reconocimiento facial. Crossfy ofrece control de asistencia desde su app; en su sitio no publica integración con lectores de huella ni terminales faciales.
+- **Control de acceso:** GymHero incluye semáforo con QR en recepción desde el plan Starter y, desde Coaching Pro (ARS 69.000/mes), se integra con lector de huella y reconocimiento facial. Crossfy ofrece control de asistencia desde su app; en su sitio no publica integración con lectores de huella ni terminales faciales.
 - **Cobros:** GymHero cobra las cuotas con débito automático por MercadoPago. Crossfy indica que acepta pagos locales con Mercado Pago.
 - **WhatsApp:** en GymHero los planes pagos incluyen 50 mensajes de WhatsApp de prueba por mes y el envío ilimitado es un extra de ARS 10.000 por mes. Crossfy resuelve la comunicación desde su app.
 - **App para socios:** los dos tienen app en Google Play y App Store; la ventaja de Crossfy es que la suya lleva tu marca, con diseño incluido. En GymHero los socios usan la app de GymHero para iPhone y Android, o la versión web desde el navegador del celular, para ver su cuota, pagar, reservar clases y hacer el check-in con el QR de recepción.
@@ -61,7 +61,7 @@ La lectura honesta: GymHero gana en precio cuando lo que buscás es cobrar y con
 
 ## Control de acceso: quién entra y quién debe
 
-Acá GymHero tiene la propuesta más completa. En recepción tenés el **semáforo con QR** desde el plan Starter: el socio escanea, y en tres segundos ves verde si está al día o rojo si debe. Si querés que la puerta se abra sola y pase solo el que pagó, se integra con **lector de huella** y con **reconocimiento facial**. Es lo que hace la diferencia en un gimnasio de musculación con mucho tránsito, donde no podés tener a alguien mirando una planilla en la puerta (más en [software para gimnasios de musculación](/musculacion)).
+Acá GymHero tiene la propuesta más completa. En recepción tenés el **semáforo con QR** desde el plan Starter: el socio escanea, y en tres segundos ves verde si está al día o rojo si debe. Si querés que la puerta se abra sola y pase solo el que pagó, se integra con **lector de huella** y con **reconocimiento facial** desde el plan Coaching Pro. Es lo que hace la diferencia en un gimnasio de musculación con mucho tránsito, donde no podés tener a alguien mirando una planilla en la puerta (más en [software para gimnasios de musculación](/musculacion)).
 
 Crossfy resuelve el control de asistencia desde su app: el socio marca presente al reservar o al entrar a la clase. Funciona bien para un box donde todo pasa por clases con cupo. Lo que no publica en su sitio es integración con lectores de huella o terminales de reconocimiento facial; si lo necesitás, consultalo antes de contratar.
 

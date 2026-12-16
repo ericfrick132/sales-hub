@@ -71,7 +71,8 @@ título, así que si el cuerpo no empieza con `# ` el importador lo antepone.
   `CreatedAt`, `PublishedAt` y `Status` (si alguien lo archivó a mano, queda
   archivado). `UpdatedAt` solo cambia cuando cambió algo.
 - Si existe con otro `GeneratedBy` (lo generó el motor o se creó a mano) → **no se
-  toca**; se loguea y se sigue.
+  toca**; se loguea y se sigue. Para reemplazarlo conservando la URL, poné
+  `"takeOver": true` en el `.json`: desde ahí el archivo pasa a ser la fuente.
 - Un archivo roto no frena el resto ni el arranque de la API: se loguea el error
   y al final una línea resumen (creados / actualizados / sin cambios / omitidos / con error).
 - Borrar los archivos del repo **no** borra el artículo de la base; archivalo
