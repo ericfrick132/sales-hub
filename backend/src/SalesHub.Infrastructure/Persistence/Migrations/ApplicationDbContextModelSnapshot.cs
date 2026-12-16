@@ -2009,6 +2009,10 @@ namespace SalesHub.Infrastructure.Persistence.Migrations
                         .HasDefaultValue(18)
                         .HasColumnName("follow_to_hour");
 
+                    b.Property<DateTimeOffset?>("FollowerBaselineAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("follower_baseline_at");
+
                     b.Property<string>("FollowerExclude")
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)")
@@ -2063,6 +2067,10 @@ namespace SalesHub.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("NextFollowAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("next_follow_at");
+
+                    b.Property<DateTimeOffset?>("NextFollowerScanAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_follower_scan_at");
 
                     b.Property<string>("PausedReason")
                         .HasColumnType("text")
@@ -2133,6 +2141,15 @@ namespace SalesHub.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("FirstSeenAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("first_seen_at");
+
+                    b.Property<string>("FollowStatus")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("follow_status");
+
+                    b.Property<DateTimeOffset?>("FollowedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("followed_at");
 
                     b.Property<DateTimeOffset>("LastSeenAt")
                         .HasColumnType("timestamp with time zone")

@@ -17,7 +17,7 @@ type Settings = {
   // Plan: quién manda y la rampa por semana.
   sender: Sender; deviceId?: string | null;
   coldRamp?: string | null; rampStartedOn?: string | null; week: number; capToday: number; throttledUntil?: string | null;
-  // Seguidores (solo con celular).
+  // Seguidores: con celular, toda la lista; con la extensión, solo los nuevos.
   followersEnabled: boolean; followerRamp?: string | null; followerTemplate: string; followerExclude?: string | null;
   followerCapToday: number; followerSentToday: number; followersPending: number; followersTotal: number;
   followerScanAt?: string | null;
@@ -150,8 +150,8 @@ export default function IgDms() {
         <p className="text-sm text-slate-500 max-w-3xl">
           Cada app le escribe por DM, desde su propia cuenta, a los leads que tienen @usuario de Instagram y todavía
           no fueron contactados. Puede mandar la extensión de Tampermonkey (v0.10+) desde el Chrome donde esté logueada
-          esa cuenta, o un celular Android con la app SalesHub Device (1.29+) y esa cuenta abierta en Instagram. Con
-          celular también se les puede escribir a los seguidores. Si Instagram muestra un aviso de bloqueo, la app se
+          esa cuenta, o un celular Android con la app SalesHub Device (1.29+) y esa cuenta abierta en Instagram. También
+          puede seguir de vuelta y darles la bienvenida a los seguidores nuevos. Si Instagram muestra un aviso de bloqueo, la app se
           frena sola hasta el día siguiente y vuelve una semana a mitad de tope.
         </p>
       </div>
@@ -192,7 +192,7 @@ function AppCard({ s, devices }: { s: Settings; devices: Device[] }) {
         clearPause: !!extra.clearPause,
         sender: next.sender, deviceId: next.sender === 'device' ? next.deviceId || null : null,
         coldRamp: next.coldRamp, restartRamp: !!extra.restartRamp,
-        followersEnabled: next.sender === 'device' && next.followersEnabled,
+        followersEnabled: next.followersEnabled,
         followerRamp: next.followerRamp, followerTemplate: next.followerTemplate, followerExclude: next.followerExclude,
       });
       toast.success('Guardado');
@@ -348,47 +348,47 @@ function AppCard({ s, devices }: { s: Settings; devices: Device[] }) {
         render={(t) => t.replace(/\{negocio\}/g, 'Gimnasio Olimpo').replace(/\{app\}/g, s.displayName)}
         onChange={(v) => set('template', v)} />
 
-      {/* Seguidores: solo con celular */}
-      {byDevice && (
-        <div className="border-t border-slate-100 pt-3 space-y-2">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <div className="text-sm font-medium">Escribirles a los seguidores</div>
-              <div className="text-xs text-slate-500">
-                El celular lee la lista de seguidores de la cuenta y les escribe, los más nuevos primero. No les escribe a
-                clientes, a quien ya tiene una charla con nosotros ni a quien ya recibió un DM.
-              </div>
+      {/* Seguidores */}
+      <div className="border-t border-slate-100 pt-3 space-y-2">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-sm font-medium">{byDevice ? 'Escribirles a los seguidores' : 'Seguidores nuevos: seguirlos y darles la bienvenida'}</div>
+            <div className="text-xs text-slate-500">
+              {byDevice
+                ? 'El celular lee la lista de seguidores de la cuenta y les escribe, los más nuevos primero.'
+                : 'Cada 3 horas, dentro del horario, mira quién nos empezó a seguir: lo sigue de vuelta y le escribe. A los que ya nos seguían al prenderlo no les manda nada, y saltea los perfiles vacíos (cuentas falsas). Necesita la extensión 1.21 o más nueva.'}
+              {' '}No les escribe a clientes, a quien ya tiene una charla con nosotros ni a quien ya recibió un DM.
             </div>
-            <Switch on={d.followersEnabled} disabled={saving} title={d.followersEnabled ? 'Apagar' : 'Prender'}
-              onClick={() => set('followersEnabled', !d.followersEnabled)} />
           </div>
-          {d.followersEnabled && (
-            <>
-              <RampField label="Rampa a seguidores: DMs por día en la semana 1, 2, 3…" value={d.followerRamp} options={FOLLOWER_RAMPS}
-                placeholder="ej. 20, 40, 50, 60" onChange={(v) => set('followerRamp', v)} />
-              <TemplateField
-                label={<>Texto para seguidores · variable: <code>{'{app}'}</code></>}
-                value={d.followerTemplate} byDevice
-                placeholder={`hola! gracias por seguirnos. soy eric de ${s.displayName}, tenes un gimnasio o entrenas en uno?`}
-                render={(t) => t.replace(/\{app\}/g, s.displayName)}
-                onChange={(v) => set('followerTemplate', v)} />
-              <label className="block text-xs">
-                <span className="text-slate-500">A estos nunca (equipo, cuentas propias): usuarios separados por coma o espacio</span>
-                <input className="input text-sm mt-0.5" placeholder="_efrick, otra.cuenta"
-                  value={d.followerExclude} onChange={(e) => set('followerExclude', e.target.value)} />
-              </label>
-              {s.followersEnabled && savedByDevice && (
-                <div className="text-xs text-slate-500 flex flex-wrap items-center gap-x-2">
-                  <span>{s.followerScanAt ? `Última lectura de seguidores: ${fmtDateTime(s.followerScanAt)}.` : 'Todavía no leyó los seguidores.'}</span>
-                  <ActionLink label="leer ahora" disabled={saving || dirty}
-                    run={() => api.post(`/ig-dm/${s.productKey}/scan-followers`)}
-                    done="El celular los lee en su próxima consulta dentro del horario" />
-                </div>
-              )}
-            </>
-          )}
+          <Switch on={d.followersEnabled} disabled={saving} title={d.followersEnabled ? 'Apagar' : 'Prender'}
+            onClick={() => set('followersEnabled', !d.followersEnabled)} />
         </div>
-      )}
+        {d.followersEnabled && (
+          <>
+            <RampField label="Rampa a seguidores: DMs por día en la semana 1, 2, 3…" value={d.followerRamp} options={FOLLOWER_RAMPS}
+              placeholder="ej. 20, 40, 50, 60" onChange={(v) => set('followerRamp', v)} />
+            <TemplateField
+              label={<>Texto para seguidores · variables: <code>{'{app}'}</code> <code>{'{vendedor}'}</code></>}
+              value={d.followerTemplate} byDevice={byDevice}
+              placeholder={`hola! gracias por seguirnos. soy eric de ${s.displayName}, tenes un gimnasio o entrenas en uno?`}
+              render={(t) => t.replace(/\{app\}/g, s.displayName).replace(/\{vendedor\}/g, 'mateo')}
+              onChange={(v) => set('followerTemplate', v)} />
+            <label className="block text-xs">
+              <span className="text-slate-500">A estos nunca (equipo, cuentas propias): usuarios separados por coma o espacio</span>
+              <input className="input text-sm mt-0.5" placeholder="_efrick, otra.cuenta"
+                value={d.followerExclude} onChange={(e) => set('followerExclude', e.target.value)} />
+            </label>
+            {s.followersEnabled && (savedByDevice || (!byDevice && s.sender !== 'device')) && (
+              <div className="text-xs text-slate-500 flex flex-wrap items-center gap-x-2">
+                <span>{s.followerScanAt ? `Última lectura de seguidores: ${fmtDateTime(s.followerScanAt)}.` : 'Todavía no leyó los seguidores.'}</span>
+                <ActionLink label="leer ahora" disabled={saving || dirty}
+                  run={() => api.post(`/ig-dm/${s.productKey}/scan-followers`)}
+                  done="Los lee en la próxima consulta dentro del horario" />
+              </div>
+            )}
+          </>
+        )}
+      </div>
 
       <div className="flex justify-end">
         <button type="button" className="btn-primary text-sm" disabled={!dirty || saving} onClick={() => save()}>

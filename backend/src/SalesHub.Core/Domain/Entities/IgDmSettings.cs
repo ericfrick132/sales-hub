@@ -83,7 +83,10 @@ public class IgDmSettings
 
     // ── Seguidores ─────────────────────────────────────────────────────────────────────────
 
-    /// <summary>Escribirles también a los seguidores de la cuenta (solo con celular).</summary>
+    /// <summary>
+    /// Escribirles también a los seguidores de la cuenta. Con celular, a todos los de la lista; con la extensión,
+    /// solo a los que empiezan a seguirnos después de prenderlo: los sigue de vuelta y les escribe en la misma visita.
+    /// </summary>
     public bool FollowersEnabled { get; set; }
 
     /// <summary>Tope a seguidores por semana, mismo formato que <see cref="ColdRamp"/>.</summary>
@@ -95,7 +98,7 @@ public class IgDmSettings
     /// <summary>Usuarios a los que nunca se les escribe (equipo, cuentas propias), separados por coma, espacio o línea.</summary>
     public string? FollowerExclude { get; set; }
 
-    /// <summary>Última vez que el celular leyó la lista de seguidores.</summary>
+    /// <summary>Última vez que se leyó la lista de seguidores.</summary>
     public DateTimeOffset? FollowerScanAt { get; set; }
 
     /// <summary>Pedido manual de leer la lista de seguidores en la próxima consulta del celular.</summary>
@@ -106,6 +109,15 @@ public class IgDmSettings
     public const int DefaultFollowerScanSwipes = 12;
     /// <summary>Techo de pantallas por lectura (unos 5 minutos de celular): más abajo no se llega.</summary>
     public const int MaxFollowerScanSwipes = 60;
+
+    /// <summary>Extensión: cuándo toca volver a leer la lista de seguidores.</summary>
+    public DateTimeOffset? NextFollowerScanAt { get; set; }
+
+    /// <summary>
+    /// Extensión: cuándo se tomó la foto inicial de la lista. Los que ya estaban no reciben nada. null = la próxima
+    /// lectura es la foto inicial.
+    /// </summary>
+    public DateTimeOffset? FollowerBaselineAt { get; set; }
 
     // ── Salud ──────────────────────────────────────────────────────────────────────────────
 

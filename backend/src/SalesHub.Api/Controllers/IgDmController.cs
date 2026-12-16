@@ -177,11 +177,16 @@ public class IgDmController : ControllerBase
             var followerTemplate = (r.FollowerTemplate ?? "").Trim();
             if (r.FollowersEnabled)
             {
-                if (!byDevice) return BadRequest(new { error = "Escribirles a los seguidores solo funciona mandando desde un celular" });
                 if (followerTemplate.Length == 0) return BadRequest(new { error = "Falta el texto para los seguidores" });
                 if (followerRamp.Length == 0) return BadRequest(new { error = "Falta cuántos seguidores por día (la rampa de seguidores)" });
             }
 
+            // Seguidores con la extensión: al prenderlo, la primera lectura es la foto inicial (los que ya estaban no reciben nada).
+            if (r.FollowersEnabled && !byDevice && !IgOutreachPlan.ExtensionFollowers(s))
+            {
+                s.FollowerBaselineAt = null;
+                s.NextFollowerScanAt = now;
+            }
             s.Sender = r.Sender;
             s.DeviceId = byDevice ? r.DeviceId : null;
             s.ColdRamp = IgOutreachPlan.FormatRamp(coldRamp);
@@ -196,7 +201,8 @@ public class IgDmController : ControllerBase
             else if (s.RampStartedOn is null || r.RestartRamp) s.RampStartedOn = IgOutreachPlan.ArToday(now);
         }
 
-        var hasText = s.Template.Length > 0 || (s.FollowersEnabled && s.FollowerTemplate.Length > 0);
+        // Con la extensión hace falta el texto en frío aunque mande a seguidores: la misma cola reparte los dos.
+        var hasText = s.Template.Length > 0 || (s.Sender == IgDmSettings.SenderDevice && s.FollowersEnabled && s.FollowerTemplate.Length > 0);
         if (r.Enabled && !hasText)
             return BadRequest(new { error = "Para prenderlo falta el texto del DM" });
         if (r.Enabled && string.IsNullOrWhiteSpace(_coordinator.AccountOf(s)))
@@ -222,7 +228,10 @@ public class IgDmController : ControllerBase
     /// Instagram que tiene un DM listo para salir ya: la extensión cambia sola a esa cuenta y vuelve a preguntar.
     /// </summary>
     public record NextDm(Guid? LeadId, string? Handle, string? Text, string? ProductKey, int WaitSeconds, string? Reason,
-        string? SwitchTo = null, bool Follow = false);
+        string? SwitchTo = null, bool Follow = false, string? Kind = null);
+
+    /// <summary>Kind del DM a un seguidor nuevo: LeadId trae el id del seguidor (el lead se crea recién si el mensaje sale).</summary>
+    private const string KindFollower = "follower";
 
     /// <summary>
     /// Próximo DM para la cuenta de IG logueada en la extensión. El lead queda reservado 15 min
@@ -259,6 +268,7 @@ public class IgDmController : ControllerBase
             DateTimeOffset AtHour(int dayOffset, int hour) =>
                 new DateTimeOffset(local.Date.AddDays(dayOffset).AddHours(hour), local.Offset);
             var cap = IgOutreachPlan.ColdCapToday(s, now);
+            var (coldSent, _) = await _coordinator.SentTodayAsync(s.ProductKey, dayStart, ct);
 
             NextDm candidate;
             if (s.PausedUntil > now)
@@ -267,10 +277,16 @@ public class IgDmController : ControllerBase
                 candidate = Wait(AtHour(0, s.FromHour), $"Fuera de horario (manda de {s.FromHour} a {s.ToHour} h)");
             else if (local.Hour >= s.ToHour)
                 candidate = Wait(AtHour(1, s.FromHour), $"Fuera de horario (manda de {s.FromHour} a {s.ToHour} h)");
-            else if (await _db.Leads.CountAsync(l => l.ProductKey == s.ProductKey && l.IgDmSentAt >= dayStart, ct) >= cap)
+            else if (coldSent >= cap && !await _coordinator.FollowerDmReadyAsync(s, now, ct))
                 candidate = Wait(AtHour(1, s.FromHour), $"Tope del día alcanzado ({cap})");
             else if (s.NextAllowedAt > now)
                 candidate = Wait(s.NextAllowedAt.Value, "Pausa entre DMs");
+            // Seguidores nuevos primero: recién nos siguieron. Tienen su propio tope; en la misma visita los sigue de vuelta.
+            else if (await _coordinator.ClaimFollowerAsync(s, now, ct) is { } fresh)
+                return new NextDm(fresh.Follower.Id, fresh.Follower.Username, fresh.Text, s.ProductKey, 0, null,
+                    Follow: !(s.FollowBlockedUntil > now), Kind: KindFollower);
+            else if (coldSent >= cap)
+                candidate = Wait(AtHour(1, s.FromHour), $"Tope del día alcanzado ({cap})");
             else
             {
                 var claimCutoff = now.AddMinutes(-15);
@@ -331,6 +347,8 @@ public class IgDmController : ControllerBase
         var mine = (await _db.IgDmSettings.AsNoTracking().Where(x => x.Enabled).ToListAsync(ct))
             .FirstOrDefault(x => x.Sender != IgDmSettings.SenderDevice && Norm(_coordinator.AccountOf(x)) == acct);
         if (mine is not null && await FollowReadyAsync(mine, now, ct, ignoreGap: true)) return next;
+        // Le toca leer sus seguidores: se queda un rato. Con límite, por si la extensión de ese Chrome es vieja y no sabe leerlos.
+        if (mine is not null && IgOutreachPlan.FollowerScanDue(mine, now) && mine.NextFollowerScanAt > now.AddMinutes(-20)) return next;
         var other = await AccountWithDmReadyAsync(acct, now, ct, skip);
         return other is null ? next : next with { SwitchTo = other, Reason = $"{next.Reason} · hay DMs listos en @{other}" };
     }
@@ -356,8 +374,9 @@ public class IgDmController : ControllerBase
             if (account.Length == 0 || account == except || skip?.Contains(account) == true) continue;
             if (s.PausedUntil > now || s.NextAllowedAt > now) continue;
             if (local.Hour < s.FromHour || local.Hour >= s.ToHour) continue;
-            var sentToday = await _db.Leads.CountAsync(l => l.ProductKey == s.ProductKey && l.IgDmSentAt >= dayStart, ct);
-            if (sentToday >= IgOutreachPlan.ColdCapToday(s, now)) continue;
+            if (await _coordinator.FollowerDmReadyAsync(s, now, ct)) return account;
+            var (coldSent, _) = await _coordinator.SentTodayAsync(s.ProductKey, dayStart, ct);
+            if (coldSent >= IgOutreachPlan.ColdCapToday(s, now)) continue;
 
             var outbound = await _db.Leads.AnyAsync(l => l.ProductKey == s.ProductKey
                 && l.Tags.Contains(SalesHub.Infrastructure.Services.Outbound.OutboundService.ReservedTag), ct);
@@ -372,6 +391,13 @@ public class IgDmController : ControllerBase
             var account = Norm(_coordinator.AccountOf(s));
             if (account.Length == 0 || account == except || skip?.Contains(account) == true) continue;
             if (await FollowReadyAsync(s, now, ct)) return account;
+        }
+        // Y por último la que tenga que leer sus seguidores nuevos.
+        foreach (var s in candidates)
+        {
+            var account = Norm(_coordinator.AccountOf(s));
+            if (account.Length == 0 || account == except || skip?.Contains(account) == true) continue;
+            if (IgOutreachPlan.FollowerScanDue(s, now)) return account;
         }
         return null;
     }
@@ -410,7 +436,13 @@ public class IgDmController : ControllerBase
 
     // ── Cola de follow ─────────────────────────────────────────────────────────────────────
 
-    public record NextFollowDto(Guid? LeadId, string? Handle, int WaitSeconds, string? Reason);
+    /// <param name="Scan">En vez de seguir a alguien, leer la lista de seguidores propia y mandarla a "followers".</param>
+    /// <param name="StopAt">Los de más arriba de la lectura anterior: cuando reaparecen no hace falta bajar más.</param>
+    public record NextFollowDto(Guid? LeadId, string? Handle, int WaitSeconds, string? Reason,
+        bool Scan = false, List<string>? StopAt = null, int ScanMax = 0);
+
+    /// <summary>Filas que baja en la foto inicial y, después, como máximo hasta reencontrar a los conocidos.</summary>
+    private const int BaselineScanMax = 80, ScanMaxRows = 200;
 
     /// <summary>
     /// Próximo perfil para seguir desde la cuenta activa: los de arriba de la lista de DMs que todavía no seguimos,
@@ -419,7 +451,7 @@ public class IgDmController : ControllerBase
     /// </summary>
     [HttpGet("next-follow")]
     [AllowAnonymous]
-    public async Task<ActionResult<NextFollowDto>> NextFollow([FromQuery] string account, CancellationToken ct)
+    public async Task<ActionResult<NextFollowDto>> NextFollow([FromQuery] string account, CancellationToken ct, [FromQuery] bool scan = false)
     {
         if (!CallerOk()) return Unauthorized();
         var acct = Norm(account);
@@ -427,8 +459,16 @@ public class IgDmController : ControllerBase
         var local = IgOutreachPlan.ArLocal(now);
         NextFollowDto Wait(double seconds, string why) => new(null, null, (int)Math.Clamp(seconds, 60, 3600), why);
 
-        var s = (await _db.IgDmSettings.AsNoTracking().Where(x => x.Enabled).ToListAsync(ct))
+        var s = (await _db.IgDmSettings.Where(x => x.Enabled).ToListAsync(ct))
             .FirstOrDefault(x => x.Sender != IgDmSettings.SenderDevice && Norm(_coordinator.AccountOf(x)) == acct);
+        if (s is not null && scan && IgOutreachPlan.FollowerScanDue(s, now))
+        {
+            var stopAt = await _coordinator.LastTopFollowersAsync(s, now, ct);
+            s.NextFollowerScanAt = now + IgOutreachPlan.FollowerScanRetry;   // si se corta en el medio, reintenta en un rato
+            await _db.SaveChangesAsync(ct);
+            return new NextFollowDto(null, null, 60, "Leer los seguidores nuevos", Scan: true, StopAt: stopAt,
+                ScanMax: stopAt.Count == 0 ? BaselineScanMax : ScanMaxRows);
+        }
         if (s is null) return Wait(900, $"@{acct} no tiene DMs prendidos en SalesHub");
         if (s.FollowCap <= 0) return Wait(3600, "Cola de follow apagada");
         if (s.PausedUntil > now) return Wait((s.PausedUntil.Value - now).TotalSeconds, $"Pausado: {s.PausedReason}");
@@ -447,6 +487,23 @@ public class IgDmController : ControllerBase
         return lead is null
             ? Wait(1800, "No hay nadie nuevo para seguir")
             : new NextFollowDto(lead.Id, Norm(lead.InstagramHandle), 0, null);
+    }
+
+    public record FollowersReadRequest(string? Account, List<string>? Usernames);
+
+    /// <summary>La extensión manda la lista de seguidores de la cuenta activa, los más nuevos primero.</summary>
+    [HttpPost("followers")]
+    [AllowAnonymous]
+    public async Task<IActionResult> FollowersRead([FromBody] FollowersReadRequest r, CancellationToken ct)
+    {
+        if (!CallerOk()) return Unauthorized();
+        var acct = Norm(r.Account);
+        var s = (await _db.IgDmSettings.Where(x => x.Enabled).ToListAsync(ct))
+            .FirstOrDefault(x => IgOutreachPlan.ExtensionFollowers(x) && Norm(_coordinator.AccountOf(x)) == acct);
+        if (s is null) return NotFound();
+        var fresh = await _coordinator.SaveExtensionFollowersAsync(s, (r.Usernames ?? new()).Take(500).ToList(), DateTimeOffset.UtcNow, ct);
+        await _db.SaveChangesAsync(ct);
+        return Ok(new { fresh });
     }
 
     public record FollowResultRequest(string? Result);
@@ -492,7 +549,7 @@ public class IgDmController : ControllerBase
     {
         if (!CallerOk()) return Unauthorized();
         var lead = await _db.Leads.FirstOrDefaultAsync(l => l.Id == leadId, ct);
-        if (lead is null) return NotFound();
+        if (lead is null) return await FollowerResultAsync(leadId, r, ct);
         var s = await _db.IgDmSettings.FirstOrDefaultAsync(x => x.ProductKey == lead.ProductKey, ct);
         var now = DateTimeOffset.UtcNow;
         lead.IgDmClaimedAt = null;
@@ -537,6 +594,19 @@ public class IgDmController : ControllerBase
         return Ok();
     }
 
+    /// <summary>El id no era de un lead: es el de un seguidor nuevo (ver <see cref="KindFollower"/>).</summary>
+    private async Task<IActionResult> FollowerResultAsync(Guid followerId, ResultRequest r, CancellationToken ct)
+    {
+        var f = await _db.IgFollowers.FirstOrDefaultAsync(x => x.Id == followerId, ct);
+        if (f is null) return NotFound();
+        if (f.DmSentAt is not null) return Ok();   // reportó dos veces
+        var s = await _db.IgDmSettings.FirstOrDefaultAsync(x => x.ProductKey == f.ProductKey, ct);
+        if (s is null) return NotFound();
+        await _coordinator.CloseExtensionFollowerAsync(f, s, r.Ok, r.Text, r.Error, r.Blocked, r.Follow, DateTimeOffset.UtcNow, ct);
+        await _db.SaveChangesAsync(ct);
+        return Ok();
+    }
+
     // ── Celular ────────────────────────────────────────────────────────────────────────────
 
     public record TaskDto(Guid Id, string Kind, string Status, string? Handle, string? Text, string? Error,
@@ -570,17 +640,18 @@ public class IgDmController : ControllerBase
         return task is null ? BadRequest(new { error }) : Ok(new { id = task.Id, handle = task.Handle, text = task.Text });
     }
 
-    /// <summary>Pide que el celular lea la lista de seguidores en su próxima consulta dentro del horario.</summary>
+    /// <summary>Pide leer la lista de seguidores (celular o extensión) en la próxima consulta dentro del horario.</summary>
     [HttpPost("{productKey}/scan-followers")]
     public async Task<IActionResult> ScanFollowers(string productKey, CancellationToken ct)
     {
         if (!CurrentUser.IsAdmin(User)) return Forbid();
         var s = await _db.IgDmSettings.FirstOrDefaultAsync(x => x.ProductKey == productKey, ct);
-        if (s is null || s.Sender != IgDmSettings.SenderDevice || s.DeviceId is null || !s.FollowersEnabled)
-            return BadRequest(new { error = "Primero prendé los seguidores y elegí el celular que manda" });
+        if (s is null || !s.FollowersEnabled || (s.Sender == IgDmSettings.SenderDevice && s.DeviceId is null))
+            return BadRequest(new { error = "Primero prendé los seguidores (y, si manda un celular, elegilo)" });
         if (!s.Enabled)
-            return BadRequest(new { error = "La app está apagada: el celular solo lee los seguidores con los DMs prendidos" });
-        s.FollowerScanRequested = true;
+            return BadRequest(new { error = "La app está apagada: los seguidores se leen solo con los DMs prendidos" });
+        if (s.Sender == IgDmSettings.SenderDevice) s.FollowerScanRequested = true;
+        else s.NextFollowerScanAt = DateTimeOffset.UtcNow;
         await _db.SaveChangesAsync(ct);
         return Ok();
     }

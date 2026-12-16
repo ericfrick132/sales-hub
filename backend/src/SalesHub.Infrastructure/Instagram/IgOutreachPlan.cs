@@ -107,10 +107,10 @@ public static partial class IgOutreachPlan
         return Throttle(s, now, ramp.Length == 0 ? s.DailyCap : FromRamp(ramp, WeekOf(s, now)));
     }
 
-    /// <summary>DMs a seguidores que pueden salir hoy. Solo existe con celular y con la opción prendida.</summary>
+    /// <summary>DMs a seguidores que pueden salir hoy, con la opción prendida.</summary>
     public static int FollowerCapToday(IgDmSettings s, DateTimeOffset now)
     {
-        if (!s.FollowersEnabled || s.Sender != IgDmSettings.SenderDevice) return 0;
+        if (!s.FollowersEnabled) return 0;
         var ramp = ParseRamp(s.FollowerRamp);
         return ramp.Length == 0 ? 0 : Throttle(s, now, FromRamp(ramp, WeekOf(s, now)));
     }
@@ -164,8 +164,53 @@ public static partial class IgOutreachPlan
     public static string RenderCold(string variant, Lead lead, Product? product) =>
         variant.Replace("{negocio}", lead.Name).Replace("{app}", product?.DisplayName ?? lead.ProductKey).Trim();
 
-    public static string RenderFollower(string variant, string appName) =>
-        variant.Replace("{app}", appName).Replace("{negocio}", "").Trim();
+    public static string RenderFollower(string variant, string appName, string vendedor) =>
+        variant.Replace("{app}", appName).Replace("{vendedor}", vendedor.Trim().ToLowerInvariant()).Replace("{negocio}", "").Trim();
+
+    // ── Seguidores nuevos (extensión) ──────────────────────────────────────────────────────
+
+    public const string OldFollowerReason = "ya nos seguía antes";
+    /// <summary>Cada cuánto lee la extensión la lista de seguidores, y en cuánto reintenta si no pudo.</summary>
+    public static readonly TimeSpan FollowerScanEvery = TimeSpan.FromHours(3);
+    public static readonly TimeSpan FollowerScanRetry = TimeSpan.FromMinutes(30);
+    /// <summary>Sin lecturas por más de esto, la próxima vuelve a ser la foto inicial: no se le da la bienvenida a uno viejo.</summary>
+    public static readonly TimeSpan FollowerBaselineExpires = TimeSpan.FromDays(7);
+    /// <summary>
+    /// La lista viene con los más nuevos arriba. Pasados tantos conocidos, un desconocido es uno viejo al que la foto
+    /// inicial no llegó, no uno nuevo.
+    /// </summary>
+    public const int KnownBeforeOld = 3;
+
+    public static bool ExtensionFollowers(IgDmSettings s) => s.FollowersEnabled && s.Sender != IgDmSettings.SenderDevice;
+
+    /// <summary>¿Toca leer la lista de seguidores desde la extensión? (en el horario de los DMs y sin pausa).</summary>
+    public static bool FollowerScanDue(IgDmSettings s, DateTimeOffset now)
+    {
+        if (!ExtensionFollowers(s) || s.PausedUntil > now || s.NextFollowerScanAt > now) return false;
+        var hour = ArLocal(now).Hour;
+        return hour >= s.FromHour && hour < s.ToHour;
+    }
+
+    /// <summary>La próxima lectura es la foto inicial: nunca se tomó o quedó vieja.</summary>
+    public static bool NeedsBaseline(IgDmSettings s, DateTimeOffset now) =>
+        s.FollowerBaselineAt is null || s.FollowerScanAt is null || now - s.FollowerScanAt > FollowerBaselineExpires;
+
+    /// <summary>
+    /// Cuáles de los leídos (los de arriba primero) son seguidores nuevos: los desconocidos que aparecen antes de
+    /// <see cref="KnownBeforeOld"/> conocidos. Sin ningún conocido la lectura no se puede ubicar: ninguno es nuevo.
+    /// </summary>
+    public static HashSet<string> NewFollowers(IReadOnlyList<string> names, IReadOnlySet<string> known)
+    {
+        var fresh = new HashSet<string>();
+        if (!names.Any(known.Contains)) return fresh;
+        var seen = 0;
+        foreach (var n in names)
+        {
+            if (known.Contains(n)) { if (++seen >= KnownBeforeOld) break; }
+            else fresh.Add(n);
+        }
+        return fresh;
+    }
 
     [GeneratedRegex(@"\s+")]
     private static partial Regex SpacesRx();

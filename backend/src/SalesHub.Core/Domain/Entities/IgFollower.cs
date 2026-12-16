@@ -25,6 +25,10 @@ public class IgFollower
 
     public DateTimeOffset? DmSentAt { get; set; }
 
+    /// <summary>Cuándo lo seguimos de vuelta (solo la extensión) y cómo salió: followed, already, no_button.</summary>
+    public DateTimeOffset? FollowedAt { get; set; }
+    public string? FollowStatus { get; set; }
+
     /// <summary>Por qué falló el DM (perfil que no existe, no acepta mensajes, envío sin confirmar).</summary>
     public string? Error { get; set; }
 

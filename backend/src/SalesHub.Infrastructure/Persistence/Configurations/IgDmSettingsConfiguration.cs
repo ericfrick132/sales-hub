@@ -38,6 +38,7 @@ public class IgFollowerConfiguration : IEntityTypeConfiguration<IgFollower>
         b.Property(x => x.Username).HasMaxLength(128).IsRequired();
         b.Property(x => x.Error).HasMaxLength(300);
         b.Property(x => x.SkippedReason).HasMaxLength(300);
+        b.Property(x => x.FollowStatus).HasMaxLength(16);
         b.HasIndex(x => new { x.ProductKey, x.Username }).IsUnique();
         b.HasIndex(x => new { x.ProductKey, x.DmSentAt });
     }

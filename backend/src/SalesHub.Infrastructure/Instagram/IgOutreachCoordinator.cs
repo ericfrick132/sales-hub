@@ -261,8 +261,20 @@ public class IgOutreachCoordinator
 
     private async Task<Instruction?> NextFollowerAsync(IgDmSettings s, Guid deviceId, DateTimeOffset now, CancellationToken ct)
     {
-        var appName = await _db.Products.AsNoTracking().Where(p => p.ProductKey == s.ProductKey)
-            .Select(p => p.DisplayName).FirstOrDefaultAsync(ct) ?? s.ProductKey;
+        var f = await PickFollowerAsync(s, now, ct);
+        if (f is null) return null;
+        var text = IgOutreachPlan.FoldForDevice(await FollowerTextAsync(s, ct));
+        if (text.Length == 0) return null;
+
+        f.ClaimedAt = now;
+        var task = NewTask(s, deviceId, IgDeviceTask.KindFollower, f.Username, text);
+        task.FollowerId = f.Id;
+        return await StartAsync(task, IgDeviceScripts.Dm(f.Username, text), $"Instagram: DM al seguidor @{f.Username}", 300, now, ct);
+    }
+
+    /// <summary>Próximo seguidor para escribirle. Los que no corresponden quedan anotados con el motivo y se sigue con otro.</summary>
+    private async Task<IgFollower?> PickFollowerAsync(IgDmSettings s, DateTimeOffset now, CancellationToken ct)
+    {
         var excluded = IgOutreachPlan.ParseHandles(s.FollowerExclude);
         var own = await OwnAccountsAsync(ct);
         var claimCutoff = now.AddMinutes(-15);
@@ -280,23 +292,141 @@ public class IgOutreachCoordinator
                 : own.Contains(f.Username) ? "es una cuenta propia"
                 : !IgOutreachPlan.IsValidHandle(f.Username) ? "usuario inválido"
                 : await FollowerSkipReasonAsync(f.Username, ct);
-            if (skip is not null)
-            {
-                f.SkippedReason = skip;
-                await _db.SaveChangesAsync(ct);
-                continue;
-            }
-
-            var text = IgOutreachPlan.FoldForDevice(
-                IgOutreachPlan.RenderFollower(IgOutreachPlan.PickVariant(s.FollowerTemplate), appName));
-            if (text.Length == 0) return null;
-
-            f.ClaimedAt = now;
-            var task = NewTask(s, deviceId, IgDeviceTask.KindFollower, f.Username, text);
-            task.FollowerId = f.Id;
-            return await StartAsync(task, IgDeviceScripts.Dm(f.Username, text), $"Instagram: DM al seguidor @{f.Username}", 300, now, ct);
+            if (skip is null) return f;
+            f.SkippedReason = skip;
+            await _db.SaveChangesAsync(ct);
         }
         return null;
+    }
+
+    private async Task<string> FollowerTextAsync(IgDmSettings s, CancellationToken ct)
+    {
+        var appName = await _db.Products.AsNoTracking().Where(p => p.ProductKey == s.ProductKey)
+            .Select(p => p.DisplayName).FirstOrDefaultAsync(ct) ?? s.ProductKey;
+        var vendedor = await Services.Outbound.OutboundService.HandoffFirstNameAsync(_db, s.ProductKey, ct) ?? "mateo";
+        return IgOutreachPlan.RenderFollower(IgOutreachPlan.PickVariant(s.FollowerTemplate), appName, vendedor);
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════════════════════
+    //  Seguidores nuevos desde la extensión de Chrome
+    // ═══════════════════════════════════════════════════════════════════════════════════════
+
+    /// <summary>Error con el que la extensión avisa que el perfil está vacío (cuenta falsa): no lo siguió ni le escribió.</summary>
+    public const string EmptyProfileError = "perfil_vacio";
+
+    /// <summary>¿Hay un seguidor nuevo para escribirle hoy, sin contar la pausa entre DMs? No reserva nada.</summary>
+    public async Task<bool> FollowerDmReadyAsync(IgDmSettings s, DateTimeOffset now, CancellationToken ct)
+    {
+        if (!IgOutreachPlan.ExtensionFollowers(s) || string.IsNullOrWhiteSpace(s.FollowerTemplate)) return false;
+        var cap = IgOutreachPlan.FollowerCapToday(s, now);
+        if (cap <= 0) return false;
+        var (_, sent) = await SentTodayAsync(s.ProductKey, IgOutreachPlan.ArDayStart(now), ct);
+        if (sent >= cap) return false;
+        var claimCutoff = now.AddMinutes(-15);
+        return await PendingFollowers(s.ProductKey).AnyAsync(f => f.ClaimedAt == null || f.ClaimedAt < claimCutoff, ct);
+    }
+
+    /// <summary>Reserva 15 min el próximo seguidor nuevo para la extensión, con el texto que le va.</summary>
+    public async Task<(IgFollower Follower, string Text)?> ClaimFollowerAsync(IgDmSettings s, DateTimeOffset now, CancellationToken ct)
+    {
+        if (!await FollowerDmReadyAsync(s, now, ct)) return null;
+        var f = await PickFollowerAsync(s, now, ct);
+        if (f is null) return null;
+        var text = Services.CopyStyle.Clean(await FollowerTextAsync(s, ct));
+        if (text.Length == 0) return null;
+        f.ClaimedAt = now;
+        await _db.SaveChangesAsync(ct);
+        return (f, text);
+    }
+
+    /// <summary>Cómo terminó la visita de la extensión a un seguidor: el follow de vuelta y el mensaje. No guarda.</summary>
+    public async Task CloseExtensionFollowerAsync(IgFollower f, IgDmSettings s, bool ok, string? text, string? error,
+        bool blocked, string? follow, DateTimeOffset now, CancellationToken ct)
+    {
+        f.ClaimedAt = null;
+        if (follow is "followed" or "already" or "no_button")
+        {
+            f.FollowStatus = follow;
+            if (follow != "no_button") f.FollowedAt = now;
+        }
+        else if (follow == BlockedError) s.FollowBlockedUntil = now.AddHours(24);
+
+        if (ok)
+        {
+            var lead = await FollowerLeadAsync(s, f, now, ct);
+            lead.IgDmSentAt = now;
+            lead.IgDmClaimedAt = null;
+            lead.UpdatedAt = now;
+            if (f.FollowedAt is not null && lead.IgFollowedAt is null) { lead.IgFollowedAt = f.FollowedAt; lead.IgFollowStatus = f.FollowStatus; }
+            f.DmSentAt = now;
+            f.LeadId = lead.Id;
+            AddSentRecords(lead, f.Username, (text ?? "").Trim(), now, "Bienvenida a seguidor nuevo por Instagram", "");
+            AfterSent(s, now);
+        }
+        else if (blocked)
+        {
+            IgOutreachPlan.ApplyBlock(s, now, Trunc(error, 300));
+            _log.LogWarning("DMs de IG frenados para {Product} escribiéndole a un seguidor: {Reason}", s.ProductKey, error);
+        }
+        else if (error == EmptyProfileError)
+        {
+            f.SkippedReason = "perfil vacío (parece cuenta falsa)";
+            s.NextAllowedAt = now.AddMinutes(1);
+        }
+        else
+        {
+            f.Error = Trunc(error, 300) ?? "error";
+            s.NextAllowedAt = now.AddMinutes(1);
+        }
+        s.UpdatedAt = now;
+    }
+
+    /// <summary>
+    /// Hasta dónde tiene que bajar la extensión: los de más arriba de la última lectura. Cuando reaparecen, lo que
+    /// sigue ya es conocido. Vacío = foto inicial.
+    /// </summary>
+    public async Task<List<string>> LastTopFollowersAsync(IgDmSettings s, DateTimeOffset now, CancellationToken ct) =>
+        IgOutreachPlan.NeedsBaseline(s, now)
+            ? new List<string>()
+            : await _db.IgFollowers.AsNoTracking().Where(f => f.ProductKey == s.ProductKey)
+                .OrderByDescending(f => f.LastSeenAt).ThenBy(f => f.Rank).Take(10).Select(f => f.Username).ToListAsync(ct);
+
+    /// <summary>
+    /// Guarda lo que leyó la extensión. La primera lectura es la foto inicial: esos (y lo que hubiera en la cola) ya
+    /// nos seguían y no reciben nada. Después, solo los que aparecen arriba de los conocidos. No guarda.
+    /// </summary>
+    public async Task<int> SaveExtensionFollowersAsync(IgDmSettings s, List<string> collected, DateTimeOffset now, CancellationToken ct)
+    {
+        var names = collected.Select(IgOutreachPlan.Norm).Where(IgOutreachPlan.IsValidHandle).Distinct().ToList();
+        if (names.Count == 0) { s.NextFollowerScanAt = now + IgOutreachPlan.FollowerScanRetry; return 0; }
+
+        var baseline = IgOutreachPlan.NeedsBaseline(s, now);
+        var rows = await _db.IgFollowers.Where(f => f.ProductKey == s.ProductKey && names.Contains(f.Username))
+            .ToDictionaryAsync(f => f.Username, ct);
+        var fresh = baseline ? new HashSet<string>() : IgOutreachPlan.NewFollowers(names, rows.Keys.ToHashSet());
+        if (baseline)
+        {
+            foreach (var f in await PendingFollowers(s.ProductKey).ToListAsync(ct)) f.SkippedReason = IgOutreachPlan.OldFollowerReason;
+            s.FollowerBaselineAt = now;
+        }
+        for (var i = 0; i < names.Count; i++)
+        {
+            if (rows.TryGetValue(names[i], out var f)) { f.LastSeenAt = now; f.Rank = i; continue; }
+            _db.IgFollowers.Add(new IgFollower
+            {
+                Id = Guid.NewGuid(), ProductKey = s.ProductKey, Username = names[i],
+                FirstSeenAt = now, LastSeenAt = now, Rank = i,
+                SkippedReason = fresh.Contains(names[i]) ? null : IgOutreachPlan.OldFollowerReason,
+            });
+        }
+        s.FollowerScanAt = now;
+        s.FollowerScanRequested = false;
+        s.NextFollowerScanAt = now + IgOutreachPlan.FollowerScanEvery;
+        if (!baseline && rows.Count == 0)
+            _log.LogWarning("Seguidores de {Product}: en {N} leídos no apareció ninguno conocido, no se toma a nadie como nuevo", s.ProductKey, names.Count);
+        _log.LogInformation("Seguidores de {Product} (extensión): {Seen} leídos, {New} nuevos{Baseline}",
+            s.ProductKey, names.Count, fresh.Count, baseline ? " (foto inicial)" : "");
+        return fresh.Count;
     }
 
     /// <summary>
@@ -413,7 +543,7 @@ public class IgOutreachCoordinator
                 if (r.Ok && lead is not null)
                 {
                     lead.IgDmSentAt = now;
-                    AddSentRecords(lead, task, now, "DM en frío por Instagram");
+                    AddSentRecords(lead, task.Handle, task.Text ?? "", now, "DM en frío por Instagram", " (celular)");
                     AfterSent(s, now);
                     break;
                 }
@@ -435,7 +565,7 @@ public class IgOutreachCoordinator
                     lead.UpdatedAt = now;
                     f.DmSentAt = now;
                     f.LeadId = lead.Id;
-                    AddSentRecords(lead, task, now, "DM a seguidor por Instagram");
+                    AddSentRecords(lead, task.Handle, task.Text ?? "", now, "DM a seguidor por Instagram", " (celular)");
                     AfterSent(s, now);
                     break;
                 }
@@ -495,13 +625,12 @@ public class IgOutreachCoordinator
     }
 
     /// <summary>Mismo rastro que deja el envío por la extensión: nota en el lead y, si la cuenta tiene webhook oficial, el mensaje en el chat.</summary>
-    private void AddSentRecords(Lead lead, IgDeviceTask task, DateTimeOffset now, string what)
+    private void AddSentRecords(Lead lead, string? handle, string text, DateTimeOffset now, string what, string via)
     {
-        var text = task.Text ?? "";
         _db.LeadNotes.Add(new LeadNote
         {
             Id = Guid.NewGuid(), LeadId = lead.Id, Kind = LeadNoteKind.System, CreatedAt = now,
-            Text = $"{what} a @{task.Handle} (celular)" + (text.Length > 0 ? $": {text}" : ""),
+            Text = $"{what} a @{handle}{via}" + (text.Length > 0 ? $": {text}" : ""),
         });
         // Con webhook oficial el DM queda en el chat: cuando conteste, la respuesta cae en el
         // mismo hilo (ConversationService engancha el IGSID por @usuario).
@@ -523,8 +652,11 @@ public class IgOutreachCoordinator
     /// </summary>
     private async Task<Lead> FollowerLeadAsync(IgDmSettings s, IgFollower f, DateTimeOffset now, CancellationToken ct)
     {
-        var existing = await IgOutreachPlan.ColdQueue(_db.Leads, s.ProductKey)
-            .Where(l => l.InstagramHandle!.ToLower().Replace("@", "") == f.Username)
+        // También los reservados para el outbound: si no se marca ese mismo lead, después le saldría el DM en frío.
+        var existing = await _db.Leads
+            .Where(l => l.ProductKey == s.ProductKey && l.IgDmSentAt == null && l.Source != LeadSource.Competencia
+                && IgOutreachPlan.NotContacted.Contains(l.Status)
+                && l.InstagramHandle != null && l.InstagramHandle.ToLower().Replace("@", "") == f.Username)
             .OrderByDescending(l => l.CreatedAt)
             .FirstOrDefaultAsync(ct);
         if (existing is not null) return existing;

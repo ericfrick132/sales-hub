@@ -1135,7 +1135,9 @@ async function dmStep(s) {
   const f = await getState();
   const n = f.dmToday?.day === todayKey() ? f.dmToday.n : 0;
   await setState({
-    dmStatus: res.ok ? `DM a @${next.handle} desde @${me}` : `DM a @${next.handle} falló: ${res.error}`,
+    dmStatus: res.ok ? `${next.kind === 'follower' ? 'Bienvenida' : 'DM'} a @${next.handle} desde @${me}`
+      : res.error === 'perfil_vacio' ? `@${next.handle} nos siguió pero el perfil está vacío: no se le escribe`
+      : `DM a @${next.handle} falló: ${res.error}`,
     dmToday: { day: todayKey(), n: n + (res.ok ? 1 : 0) }
   });
   heartbeat();
@@ -1417,9 +1419,10 @@ async function followTick() {
 async function followStep(s) {
   const me = await checkAccount();
   if (!me) return 10 * 60_000;
-  const r = await fetch(`${DM_API}/next-follow?account=${encodeURIComponent(me)}`, { headers: { 'X-Audience-Key': s.apiKey } });
+  const r = await fetch(`${DM_API}/next-follow?account=${encodeURIComponent(me)}&scan=true`, { headers: { 'X-Audience-Key': s.apiKey } });
   if (!r.ok) return 15 * 60_000;
   const next = await r.json();
+  if (next?.scan) return readFollowers(s, me, next.stopAt || [], next.scanMax || 80);
   if (!next?.leadId) return Math.min(next?.waitSeconds || 900, 180) * 1000;
   const tab = (await workTabs()).ig;
   const handle = String(next.handle || '').toLowerCase();
@@ -1441,6 +1444,80 @@ async function followStep(s) {
     body: JSON.stringify({ result })
   });
   return 60_000; // la pausa entre follows la pone sales-hub
+}
+
+// ---- Seguidores nuevos ----
+
+// Lee la lista de seguidores de la cuenta activa (los más nuevos vienen arriba) y se la manda a sales-hub, que decide
+// quiénes son nuevos. Baja hasta reencontrar a 3 de los que ya estaban arriba la vez anterior, o hasta `max` filas.
+async function readFollowers(s, me, stopAt, max) {
+  const tab = (await workTabs()).ig;
+  const retry = 10 * 60_000; // sales-hub lo vuelve a pedir a la media hora
+  await navigateTab(tab, `https://www.instagram.com/${me}/`).catch(() => {});
+  if ((await until(tab, dmProfileState, [me], (x) => x && x !== 'loading', 20_000, 600)) !== 'ok') return retry;
+  if ((await run(tab, igWhoAmI)) !== me) { await checkAccount(); return 60_000; }
+  await sleep(rand(1500, 3500));
+  if ((await run(tab, igFollowersOpen)) !== 'clicked') return retry;
+  const known = new Set(stopAt);
+  const names = [];
+  let idle = 0;
+  while (names.length < max && idle < 6) {
+    await sleep(rand(1500, 3000));
+    const page = await run(tab, igFollowersRead).catch(() => null);
+    const fresh = (page || []).filter((n) => n !== me && !names.includes(n));
+    names.push(...fresh);
+    idle = fresh.length ? 0 : idle + 1;
+    if (known.size && names.filter((n) => known.has(n)).length >= Math.min(3, known.size)) break;
+    await run(tab, igFollowersScroll).catch(() => {});
+  }
+  await navigateTab(tab, 'https://www.instagram.com/').catch(() => {});
+  if (!names.length) return retry;
+  await fetch(`${DM_API}/followers`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Audience-Key': s.apiKey },
+    body: JSON.stringify({ account: me, usernames: names.slice(0, max) })
+  });
+  return 60_000;
+}
+
+// Funciones de página de la lista de seguidores (autocontenidas). El diálogo también trae los botones "Eliminar" y
+// "Seguir" de cada fila: acá no se toca ninguno.
+function igFollowersOpen() {
+  const a = [...document.querySelectorAll('main header a, main header [role="link"]')]
+    .find((x) => /^[\d.,\s]+(mil|k|m|mill\.?)?\s*(seguidores?|followers?)$/i.test((x.innerText || '').replace(/\s+/g, ' ').trim()));
+  if (!a) return 'none';
+  a.click();
+  return 'clicked';
+}
+function igFollowersRead() {
+  const dialog = [...document.querySelectorAll('[role="dialog"]')].find((d) => /^(seguidores|followers)/i.test((d.innerText || '').trim()));
+  if (!dialog) return null;
+  const names = [];
+  for (const a of dialog.querySelectorAll('a[href^="/"]')) {
+    const n = a.getAttribute('href').match(/^\/([a-z0-9._]{1,30})\/$/i)?.[1]?.toLowerCase();
+    if (n && !names.includes(n)) names.push(n);
+  }
+  return names;
+}
+function igFollowersScroll() {
+  const dialog = [...document.querySelectorAll('[role="dialog"]')].find((d) => /^(seguidores|followers)/i.test((d.innerText || '').trim()));
+  const rows = dialog ? [...dialog.querySelectorAll('a[href^="/"]')] : [];
+  rows[rows.length - 1]?.scrollIntoView({ block: 'start' });
+}
+
+// ¿El perfil abierto está vacío? Sin publicaciones y con menos de 30 seguidores: casi siempre una cuenta falsa de las
+// que llegan por los anuncios. Si no se puede leer, no se descarta a nadie.
+function igEmptyProfile() {
+  const text = (document.querySelector('main header')?.innerText || '').replace(/\s+/g, ' ');
+  const num = (rx) => {
+    const m = text.match(rx);
+    if (!m) return null;
+    if (m[2]) return 1000; // "1,2 mil", "3 M": alcanza con saber que son muchos
+    return Number(m[1].replace(/[.,]/g, ''));
+  };
+  const posts = num(/([\d.,]+)\s*(mil|k|m)?\s*(?:publicaci[oó]n(?:es)?|posts?)\b/i);
+  const followers = num(/([\d.,]+)\s*(mil|k|m)?\s*(?:seguidor(?:es)?|followers?)\b/i);
+  return posts === 0 && followers !== null && followers < 30;
 }
 
 // Aprieta "Seguir" en el perfil que está abierto: 'followed' | 'already' | 'no_button' | 'blocked'.
@@ -1477,6 +1554,8 @@ async function sendDmSteps(job, onFollow) {
   const now = await run(tabs.ig, igWhoAmI);
   if (now && now !== job.from) return { ok: false, wrongAccount: now, error: 'cambió la cuenta activa' };
   await sleep(rand(1500, 3500));
+  // Seguidor nuevo: a las cuentas vacías (falsas) no se las sigue ni se les escribe.
+  if (job.kind === 'follower' && (await run(tabs.ig, igEmptyProfile))) return { ok: false, error: 'perfil_vacio' };
   // Primero lo sigue (si todavía no lo seguimos) y después le escribe, en la misma visita.
   if (job.follow) {
     const f = await followHere(tabs.ig);
