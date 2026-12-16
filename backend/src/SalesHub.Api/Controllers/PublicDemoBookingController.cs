@@ -52,6 +52,8 @@ public class PublicDemoBookingController : ControllerBase
     /// se vea toda la disponibilidad, ~30% por día, distinto cada día). Se pisa con DemoBooking:HeldPercent.
     /// </summary>
     public const int DefaultHeldPercent = 30;
+    /// <summary>En efcloud.tech se retiene el 40 % (Eric, 16/12/2026). No se muestran como ocupados: no aparecen.</summary>
+    public const int AgencyHeldPercent = 40;
 
     private const string WebTag = "pidio-demo-web";
     private const string BookedTag = "agendo-demo-web";
@@ -110,9 +112,10 @@ public class PublicDemoBookingController : ControllerBase
     /// <param name="Google">Hay Google Calendar: la reserva crea el evento con Meet y manda la invitación.</param>
     /// <param name="Grid">Todos los horarios futuros de la semana, se ofrezcan o no.</param>
     /// <param name="Offered">Los que se pueden reservar ahora.</param>
+    /// <param name="AgencyOffered">Lo mismo para las llamadas de EFCloud, que retiene más horarios.</param>
     /// <param name="CallNow">Es horario de atención: la web ofrece "Quiero hablar ahora" (te llamamos en minutos).</param>
     /// <param name="CallNext">Fuera de horario, cuándo se lo llama ("mañana a primera hora"); null con la atención abierta.</param>
-    private sealed record Agenda(bool Google, List<DateTimeOffset> Grid, HashSet<DateTimeOffset> Offered, bool CallNow, string? CallNext);
+    private sealed record Agenda(bool Google, List<DateTimeOffset> Grid, HashSet<DateTimeOffset> Offered, HashSet<DateTimeOffset> AgencyOffered, bool CallNow, string? CallNext);
 
     // La agenda se arma como mucho una vez por minuto, aunque entren muchas visitas. Value null = el
     // último intento no pudo leer el calendario (también se recuerda, para no insistirle a Google).
@@ -249,7 +252,7 @@ public class PublicDemoBookingController : ControllerBase
     {
         if (!Products.Contains((productKey ?? string.Empty).Trim().ToLowerInvariant()))
             return BadRequest(new { error = "Producto inválido." });
-        var agenda = await AgendaAsync(fresh: false, ct);
+        var agenda = await AgendaAsync(productKey, fresh: false, ct);
         var now = DateTimeOffset.UtcNow;
         var days = agenda is null ? new List<object>() : ToDays(agenda, now);
         return Ok(new
@@ -312,7 +315,7 @@ public class PublicDemoBookingController : ControllerBase
             return Ok(new { ok = true, already = true });
 
         // El horario tiene que ser uno de los que ofrece la agenda ahora (no cualquier hora que mande el navegador).
-        var agenda = await AgendaAsync(fresh: true, ct);
+        var agenda = await AgendaAsync(productKey, fresh: true, ct);
         if (agenda is null) return StatusCode(503, new { error = "La agenda no está disponible en este momento.", agendaOff = true });
         slot = slot.ToUniversalTime();
         if (!agenda.Offered.Contains(slot))
@@ -349,7 +352,7 @@ public class PublicDemoBookingController : ControllerBase
             if (!booking.Ok)
             {
                 _log.LogWarning("Reserva de demo: Google Calendar no la tomó ({Error})", booking.Error);
-                var again = await AgendaAsync(fresh: true, ct);
+                var again = await AgendaAsync(productKey, fresh: true, ct);
                 return Conflict(new
                 {
                     error = "Ese horario se acaba de ocupar. Elegí otro.",
@@ -430,7 +433,15 @@ public class PublicDemoBookingController : ControllerBase
     // ── helpers ─────────────────────────────────────────────────────────────────────────
 
     /// <summary>La agenda de la semana. Null = hay Google Calendar conectado pero no se pudo leer.</summary>
-    private async Task<Agenda?> AgendaAsync(bool fresh, CancellationToken ct)
+    /// <summary>La agenda es una sola (el mismo calendario); lo que cambia por producto es cuántos horarios se retienen.</summary>
+    private async Task<Agenda?> AgendaAsync(string? productKey, bool fresh, CancellationToken ct)
+    {
+        var agenda = await SharedAgendaAsync(fresh, ct);
+        return agenda is not null && string.Equals(productKey?.Trim(), DemoScheduling.Agency, StringComparison.OrdinalIgnoreCase)
+            ? agenda with { Offered = agenda.AgencyOffered } : agenda;
+    }
+
+    private async Task<Agenda?> SharedAgendaAsync(bool fresh, CancellationToken ct)
     {
         if (!fresh && _cache is { } hit && DateTimeOffset.UtcNow - hit.At < CacheTtl) return hit.Value;
         await CacheGate.WaitAsync(ct);
@@ -474,15 +485,17 @@ public class PublicDemoBookingController : ControllerBase
         var today = DemoScheduling.Local(now).Date;
         var grid = new List<DateTimeOffset>();
         var held = new HashSet<DateTimeOffset>();
+        var agencyHeld = new HashSet<DateTimeOffset>();
         for (var i = 0; i < HorizonDays; i++)
         {
             var day = DemoScheduling.DaySlots(today.AddDays(i), cfg);
             held.UnionWith(HeldSlots(day, _heldPercent));
+            agencyHeld.UnionWith(HeldSlots(day, AgencyHeldPercent));
             grid.AddRange(day.Where(s => s >= earliest));
         }
         var offered = free.Where(s => !held.Contains(s)).ToHashSet();
         var open = DemoScheduling.IsOpen(now, cfg);
-        return new Agenda(google, grid, offered, open, open ? null : DemoScheduling.NextOpenLabel(now, cfg));
+        return new Agenda(google, grid, offered, free.Where(s => !agencyHeld.Contains(s)).ToHashSet(), open, open ? null : DemoScheduling.NextOpenLabel(now, cfg));
     }
 
     private static List<object> ToDays(Agenda agenda, DateTimeOffset now)
