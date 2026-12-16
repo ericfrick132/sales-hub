@@ -38,8 +38,11 @@ namespace SalesHub.Api.Controllers;
 [EnableCors(LandingCors.Policy)]
 public class PublicDemoBookingController : ControllerBase
 {
-    /// <summary>Las preguntas son las de GymHero (definen su plan); otra app necesita las suyas.</summary>
-    private static readonly HashSet<string> Products = new(StringComparer.Ordinal) { "gymhero" };
+    /// <summary>
+    /// GymHero (demo, con las preguntas que definen su plan) y EFCloud (llamada por un proyecto a medida,
+    /// con las suyas: qué quiere construir, en qué etapa está y presupuesto). Otra app necesita las suyas.
+    /// </summary>
+    private static readonly HashSet<string> Products = new(StringComparer.Ordinal) { "gymhero", DemoScheduling.Agency };
 
     /// <summary>Días corridos que muestra la agenda (hoy incluido): cubre una semana hábil.</summary>
     public const int HorizonDays = 7;
@@ -75,6 +78,31 @@ public class PublicDemoBookingController : ControllerBase
         ["qr"] = "Ingreso con QR", ["huella-facial"] = "Ingreso con huella o facial (hay que integrar el lector)",
         ["no"] = "No controla el ingreso",
     };
+
+    /// <summary>
+    /// Socios que tiene (16/12/2026). Es lo que separa a los que pagan: de las cuentas creadas desde marzo,
+    /// con 30 socios o más cargados en la primera semana pagó el 65%, y con menos el 5%. Hasta 30 socios
+    /// alcanza el plan Gratis.
+    /// </summary>
+    private static readonly Dictionary<string, string> MemberCounts = new(StringComparer.Ordinal)
+    {
+        ["menos-30"] = "Menos de 30 socios", ["30-100"] = "Entre 30 y 100 socios",
+        ["100-300"] = "Entre 100 y 300 socios", ["300+"] = "Más de 300 socios",
+    };
+    public const string SmallTag = "menos-de-30-socios";
+    public const string QualifiedTag = "30-o-mas-socios";
+
+    // EFCloud: etapa del proyecto y presupuesto.
+    private static readonly Dictionary<string, string> Stages = new(StringComparer.Ordinal)
+    {
+        ["idea"] = "Es una idea", ["clientes"] = "Ya tiene clientes", ["facturando"] = "Ya factura",
+    };
+    private static readonly Dictionary<string, string> Budgets = new(StringComparer.Ordinal)
+    {
+        ["menos-5000"] = "menos de USD 5.000", ["5000-15000"] = "USD 5.000 a 15.000", ["15000-30000"] = "USD 15.000 a 30.000",
+        ["30000+"] = "más de USD 30.000", ["no-sabe"] = "todavía no sabe",
+    };
+    public const int MinBuildLength = 8;
 
     private static readonly Regex EmailRx = new(@"^[^\s@]+@[^\s@]+\.[^\s@]{2,}$", RegexOptions.Compiled);
     private static readonly Regex AdIdRx = new(@"^\d{6,25}$", RegexOptions.Compiled);
@@ -149,7 +177,45 @@ public class PublicDemoBookingController : ControllerBase
     }
 
     /// <param name="Payments">Dónde cobra (opción múltiple). Opcional: el formulario de antes no la preguntaba.</param>
-    public record Answers(string? Center, string? Sites, string? Routines, string? Access, string? Payments = null);
+    /// <param name="Members">Cuántos socios tiene. Opcional: el formulario de antes no la preguntaba.</param>
+    /// <param name="Build">EFCloud: qué quiere construir (texto libre).</param>
+    /// <param name="Stage">EFCloud: en qué etapa está.</param>
+    /// <param name="Budget">EFCloud: presupuesto en dólares.</param>
+    public record Answers(string? Center, string? Sites, string? Routines, string? Access, string? Payments = null,
+        string? Members = null, string? Build = null, string? Stage = null, string? Budget = null);
+
+    /// <param name="Summary">Las respuestas en una línea, para el vendedor.</param>
+    /// <param name="Plan">Plan sugerido (EFCloud: el presupuesto).</param>
+    /// <param name="Tag">Etiqueta del lead según si califica; null si no se sabe.</param>
+    public sealed record Reading(string Summary, string Plan, string? Tag);
+
+    /// <summary>Valida las respuestas del formulario de ese producto y las pone en palabras. Null si falta alguna.</summary>
+    public static Reading? Read(string productKey, Answers? a)
+    {
+        if (a is null) return null;
+        if (productKey == DemoScheduling.Agency)
+        {
+            var build = Clip(a.Build, 300);
+            if (build is null || build.Length < MinBuildLength
+                || a.Stage is null || !Stages.TryGetValue(a.Stage, out var stage)
+                || a.Budget is null || !Budgets.TryGetValue(a.Budget, out var budget)) return null;
+            return new Reading($"Quiere construir: {build.TrimEnd('.')}. {stage}. Presupuesto: {budget}.", $"Presupuesto: {budget}", null);
+        }
+
+        if (a.Center is null || !Centers.TryGetValue(a.Center, out var center)
+            || a.Sites is null || !Sites.TryGetValue(a.Sites, out var sites)
+            || a.Routines is null || !Routines.TryGetValue(a.Routines, out var routines)
+            || a.Access is null || !AccessModes.TryGetValue(a.Access, out var access)) return null;
+        var payments = PaymentsText(a.Payments);
+        if (a.Payments is not null && payments is null) return null;
+        string? members = null;
+        if (a.Members is not null && !MemberCounts.TryGetValue(a.Members, out members)) return null;
+
+        var plan = SuggestedPlan(a.Sites, a.Routines);
+        return new Reading(
+            $"{center}. {(members is null ? "" : $"{members}. ")}{sites}. {(payments is null ? "" : $"Cobra con {payments}. ")}{routines}. {access}. Plan sugerido: {plan}.",
+            plan, a.Members is null ? null : a.Members == "menos-30" ? SmallTag : QualifiedTag);
+    }
 
     public record Attribution(string? UtmSource, string? UtmMedium, string? UtmCampaign, string? UtmContent,
         string? Fbclid, string? Fbp, string? FirstUtmContent = null);
@@ -220,15 +286,9 @@ public class PublicDemoBookingController : ControllerBase
         var email = Clip(req.Email, 120);
         if (email is not null && !EmailRx.IsMatch(email)) return BadRequest(new { error = "Revisá tu mail." });
 
-        var a = req.Answers;
-        if (a?.Center is null || !Centers.TryGetValue(a.Center, out var center)
-            || a.Sites is null || !Sites.TryGetValue(a.Sites, out var sites)
-            || a.Routines is null || !Routines.TryGetValue(a.Routines, out var routines)
-            || a.Access is null || !AccessModes.TryGetValue(a.Access, out var access))
+        if (Read(productKey, req.Answers) is not { } reading)
             return BadRequest(new { error = "Faltan respuestas de las preguntas." });
-        var payments = PaymentsText(a.Payments);
-        if (a.Payments is not null && payments is null)
-            return BadRequest(new { error = "Faltan respuestas de las preguntas." });
+        var agency = productKey == DemoScheduling.Agency;
 
         if (req.Slot is not { } slot) return BadRequest(new { error = "Elegí un día y un horario." });
 
@@ -266,17 +326,23 @@ public class PublicDemoBookingController : ControllerBase
 
         var business = Clip(req.Business, 120);
         var city = Clip(req.City, 80);
-        var plan = SuggestedPlan(a.Sites, a.Routines);
+        var plan = reading.Plan;
         var app = DemoScheduling.AppName(productKey);
         var when = DemoScheduling.SayAbsolute(slot);
-        var summary = $"{center}. {sites}. {(payments is null ? "" : $"Cobra con {payments}. ")}{routines}. {access}. Plan sugerido: {plan}.";
+        var summary = reading.Summary;
 
         string? meetUrl = null, eventId = null;
         if (agenda.Google)
         {
-            var booking = await _calendar.BookAsync(slot, $"Demo {app} - {business ?? name ?? $"+{phone}"}",
-                $"Demo de {app} agendada desde la web.\nNegocio: {business ?? "-"}{(city is null ? "" : $" ({city})")}\n" +
-                $"Contacto: {name ?? "-"}\nWhatsApp: +{phone}\nMail: {email}\n{summary}", email!, ct);
+            // El invitado ve la descripción: en la llamada de EFCloud va sin el presupuesto (Eric lo tiene en el aviso y en el CRM).
+            var booking = agency
+                ? await _calendar.BookAsync(slot, $"Llamada con {app} - {business ?? name ?? $"+{phone}"}",
+                    $"Llamada por tu proyecto, agendada en efcloud.tech.\nContacto: {name ?? "-"}{(business is null ? "" : $" ({business})")}\n" +
+                    $"WhatsApp: +{phone}\nMail: {email}\nQué querés construir: {Clip(req.Answers!.Build, 300)}",
+                    email!, ct, GoogleCalendarClient.AgencyInvite)
+                : await _calendar.BookAsync(slot, $"Demo {app} - {business ?? name ?? $"+{phone}"}",
+                    $"Demo de {app} agendada desde la web.\nNegocio: {business ?? "-"}{(city is null ? "" : $" ({city})")}\n" +
+                    $"Contacto: {name ?? "-"}\nWhatsApp: +{phone}\nMail: {email}\n{summary}", email!, ct);
             if (!booking.Ok)
             {
                 _log.LogWarning("Reserva de demo: Google Calendar no la tomó ({Error})", booking.Error);
@@ -293,7 +359,7 @@ public class PublicDemoBookingController : ControllerBase
         }
 
         var result = await _ingest.IngestAsync(new LeadIngestRequest(
-            productKey, LeadSource.LandingForm, null, name, business, phone, email, DemoScheduledAt: slot), ct);
+            productKey, LeadSource.LandingForm, null, name, business, phone, email, DemoScheduledAt: slot, Silent: agency), ct);
 
         // Por id: si ya estaba, el ingest devuelve ese lead (puede tener el número en otro formato).
         var lead = result.LeadId is Guid leadId
@@ -309,6 +375,12 @@ public class PublicDemoBookingController : ControllerBase
             lead.Notes = string.IsNullOrWhiteSpace(lead.Notes) ? note : $"{lead.Notes}\n{note}";
             foreach (var tag in new[] { WebTag, BookedTag })
                 if (!lead.Tags.Contains(tag)) lead.Tags.Add(tag);
+            if (reading.Tag is { } size)
+            {
+                lead.Tags.RemoveAll(t => t is SmallTag or QualifiedTag);
+                lead.Tags.Add(size);
+            }
+            if (agency) lead.BotMutedAt ??= now; // si ya estaba en el CRM, tampoco le contesta el bot de la web de USD 300
             // Misma forma que el formulario de precios, para que se vea en la pestaña "Pedidos web".
             var asWebRequest = JsonSerializer.Serialize(new PublicLandingLeadsController.LandingLeadRequest(
                 productKey, name, phone, email, business, null, plan, $"Demo agendada para {when}. {summary}", req.Page, null));
@@ -333,7 +405,7 @@ public class PublicDemoBookingController : ControllerBase
             _log.LogError("Reserva de demo: se agendó {When} pero no quedó el lead ({Outcome})", when, result.Outcome);
         _cache = null; // la próxima visita ya no ve este horario
 
-        var alert = new StringBuilder($"📅 DEMO AGENDADA — {productKey}: {name ?? "sin nombre"} · +{phone}{(email is null ? "" : $" · {email}")}");
+        var alert = new StringBuilder($"📅 {(agency ? "LLAMADA AGENDADA" : "DEMO AGENDADA")} — {productKey}: {name ?? "sin nombre"} · +{phone}{(email is null ? "" : $" · {email}")}");
         alert.Append($"\n{char.ToUpperInvariant(when[0])}{when[1..]}, por videollamada.");
         alert.Append(!agenda.Google
             ? " No hay Google Calendar conectado: no se le mandó invitación, pasale el link por WhatsApp."
@@ -342,6 +414,7 @@ public class PublicDemoBookingController : ControllerBase
                 : $" La invitación ya le llegó al mail. Meet: {meetUrl}");
         if (business is not null || city is not null) alert.Append($"\nNegocio: {business ?? "-"}{(city is null ? "" : $", {city}")}.");
         alert.Append($"\n{summary}");
+        if (agency) alert.Append("\nNo se le manda nada por WhatsApp: si querés confirmarla, escribile vos.");
         alert.Append(result.Outcome == LeadIngestOutcome.Duplicate ? "\nYa estaba en el CRM." : "\nNuevo en el CRM.");
         if (!string.IsNullOrWhiteSpace(lead?.Seller?.DisplayName)) alert.Append($" Vendedor: {lead!.Seller!.DisplayName}.");
         await _alerter.AlertAsync(alert.ToString(), ct);

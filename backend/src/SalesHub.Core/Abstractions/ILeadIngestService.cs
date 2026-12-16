@@ -12,7 +12,9 @@ public record LeadIngestRequest(
     string? Email,
     // Agendó la demo en la web antes de que exista el lead: se guarda en el lead al crearlo para que
     // el primer mensaje sea la confirmación de ese horario y no el "te llamo en unos minutos".
-    DateTimeOffset? DemoScheduledAt = null);
+    DateTimeOffset? DemoScheduledAt = null,
+    // Sin WhatsApp automático: no encola el primer mensaje ni arranca el alta, y el bot queda callado.
+    bool Silent = false);
 
 public enum LeadIngestOutcome
 {

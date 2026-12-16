@@ -26,6 +26,9 @@ public class GoogleCalendarClient
     /// <summary>Invitados fijos de toda demo, además del lead (pedido de Eric 30/11: Mateo y Eric en todas las Meet).</summary>
     public static readonly string[] AlwaysInvite = { "mateozanone213@gmail.com", "eric.frick@efcloud.tech" };
 
+    /// <summary>Las llamadas de EFCloud (proyectos a medida) las toma Eric: Mateo no va invitado.</summary>
+    public static readonly string[] AgencyInvite = { "eric.frick@efcloud.tech" };
+
     private readonly HttpClient _http;
     private readonly ApplicationDbContext _db;
     private readonly GoogleOptions _opts;
@@ -204,7 +207,9 @@ public class GoogleCalendarClient
     /// Crea la demo en el calendario con Meet e invita al lead: Google le manda la invitación al mail con
     /// el link de la llamada. Antes vuelve a mirar que el horario siga libre (alguien pudo agendar en el medio).
     /// </summary>
-    public async Task<Booking> BookAsync(DateTimeOffset start, string title, string description, string attendeeEmail, CancellationToken ct)
+    /// <param name="always">Invitados fijos de la casa; sin valor, los de toda demo (<see cref="AlwaysInvite"/>).</param>
+    public async Task<Booking> BookAsync(DateTimeOffset start, string title, string description, string attendeeEmail, CancellationToken ct,
+        IReadOnlyCollection<string>? always = null)
     {
         var s = await GetSettingsAsync(ct);
         var end = start.AddMinutes(s.SlotMinutes);
@@ -224,7 +229,7 @@ public class GoogleCalendarClient
                 description,
                 start = new { dateTime = start.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ"), timeZone = "America/Argentina/Buenos_Aires" },
                 end = new { dateTime = end.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ"), timeZone = "America/Argentina/Buenos_Aires" },
-                attendees = AlwaysInvite.Prepend(attendeeEmail)
+                attendees = (always ?? AlwaysInvite).Prepend(attendeeEmail)
                     .Where(e => !string.IsNullOrWhiteSpace(e))
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .Select(e => new { email = e })

@@ -58,6 +58,7 @@ public class LeadIngestService : ILeadIngestService
             WhatsappPhone = phone,
             Status = LeadStatus.New,
             DemoScheduledAt = req.DemoScheduledAt,
+            BotMutedAt = req.Silent ? DateTimeOffset.UtcNow : null,
         };
         _db.Leads.Add(lead);
 
@@ -93,7 +94,7 @@ public class LeadIngestService : ILeadIngestService
                 // sales-hub (la app provee el transporte). No-relay: solo con línea CONECTADA —
                 // el fallback por dueño puede asignar a un vendedor offline; ese lead queda
                 // Assigned y el rebalanceo lo encola cuando el dueño conecta.
-                var canQueue = lead.RenderedMessage is not null
+                var canQueue = !req.Silent && lead.RenderedMessage is not null
                     && (seller.EvolutionInstance is { Status: InstanceStatus.Connected } || product.AppManagedTransport);
                 if (canQueue)
                 {

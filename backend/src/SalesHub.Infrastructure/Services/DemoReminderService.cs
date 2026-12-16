@@ -85,6 +85,7 @@ public class DemoReminderService
         var until = now + HourFrom;
         var candidates = await _db.Leads.AsNoTracking()
             .Where(l => l.DemoScheduledAt != null && l.DemoScheduledAt > from && l.DemoScheduledAt <= until
+                        && l.ProductKey != DemoScheduling.Agency // saldría por la línea de GymHero: ahí avisa Google Calendar
                         && l.DemoMeetUrl != null && l.WhatsappPhone != null && l.WhatsappPhone != ""
                         && l.Status != LeadStatus.Lost && l.Status != LeadStatus.Blocked && l.Status != LeadStatus.NoWhatsApp)
             .Select(l => new { l.Id, l.Name, l.Source, l.ProductKey, l.WhatsappPhone, l.SellerId,

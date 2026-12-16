@@ -127,8 +127,16 @@ public static class DemoScheduling
     }
 
     /// <summary>Nombre comercial de la app para el título del evento.</summary>
+    /// <summary>
+    /// EFCloud como agencia (software a medida). Su línea de WhatsApp es la de GymHero y su bot vende la
+    /// web de USD 300: a quien agenda una llamada por un proyecto no se le escribe nada automático. Le
+    /// llega la invitación de Google Calendar y el aviso a Eric.
+    /// </summary>
+    public const string Agency = "efcloud";
+
     public static string AppName(string productKey) => productKey switch
     {
+        Agency => "EFCloud",
         "gymhero" => "GymHero",
         "turnospro" => "TurnosPro",
         "playcrew" => "PlayCrew",

@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using SalesHub.Core.Abstractions;
 using SalesHub.Core.Domain.Enums;
 using SalesHub.Infrastructure.Persistence;
+using SalesHub.Infrastructure.Services;
 
 namespace SalesHub.Api.Controllers;
 
@@ -26,7 +27,7 @@ public class PublicLandingLeadsController : ControllerBase
 {
     /// <summary>ProductKey de sales-hub de cada landing (construction = ArchiCloud, unistock = DashFlow).</summary>
     private static readonly HashSet<string> Products = new(StringComparer.Ordinal)
-        { "gymhero", "turnospro", "playcrew", "construction", "unistock", "bunker" };
+        { "gymhero", "turnospro", "playcrew", "construction", "unistock", "bunker", DemoScheduling.Agency };
 
     private readonly ILeadIngestService _ingest;
     private readonly IPhoneNormalizer _phones;
@@ -75,7 +76,8 @@ public class PublicLandingLeadsController : ControllerBase
 
         var email = Clip(req.Email, 120);
         var result = await _ingest.IngestAsync(new LeadIngestRequest(
-            productKey, LeadSource.LandingForm, null, name, Clip(req.Business, 120), phone, email), ct);
+            productKey, LeadSource.LandingForm, null, name, Clip(req.Business, 120), phone, email,
+            Silent: productKey == DemoScheduling.Agency), ct);
 
         var note = BuildNote(req);
         switch (result.Outcome)
@@ -92,6 +94,7 @@ public class PublicLandingLeadsController : ControllerBase
                     lead.RawDataJson = JsonSerializer.Serialize(req with { Website = null });
                     lead.WebRequestAt = DateTimeOffset.UtcNow;
                     lead.WebRequestJson = lead.RawDataJson;
+                    if (productKey == DemoScheduling.Agency) MarkWarm(lead);
                     await _db.SaveChangesAsync(ct);
                 }
                 break;
@@ -112,6 +115,7 @@ public class PublicLandingLeadsController : ControllerBase
                     lead.WebRequestAt = DateTimeOffset.UtcNow;
                     lead.WebRequestJson = JsonSerializer.Serialize(req with { Website = null });
                     lead.UpdatedAt = DateTimeOffset.UtcNow;
+                    if (productKey == DemoScheduling.Agency) MarkWarm(lead);
                     await _db.SaveChangesAsync(ct);
                 }
                 break;
@@ -148,6 +152,16 @@ public class PublicLandingLeadsController : ControllerBase
         _log.LogInformation("Landing lead {Product} → {Outcome} (plan={Plan}, page={Page})",
             productKey, result.Outcome, req.Plan ?? "-", req.Page ?? "-");
         return Ok(new { ok = true });
+    }
+
+    /// <summary>
+    /// EFCloud: pidió una llamada por un proyecto. Sale de los estados que se encolan solos (no le llega el
+    /// primer mensaje frío) y el bot queda callado: lo sigue Eric a mano.
+    /// </summary>
+    private static void MarkWarm(Core.Domain.Entities.Lead lead)
+    {
+        if (lead.Status is LeadStatus.New or LeadStatus.Assigned or LeadStatus.Queued or LeadStatus.Sent) lead.Status = LeadStatus.Interested;
+        lead.BotMutedAt ??= DateTimeOffset.UtcNow;
     }
 
     private static string BuildNote(LandingLeadRequest r)
@@ -189,6 +203,7 @@ public static class LandingCors
         "https://archicloud.tech", "https://www.archicloud.tech",
         "https://bunker-app.com", "https://www.bunker-app.com",
         "https://dashflow.com.ar", "https://www.dashflow.com.ar",
+        "https://efcloud.tech", "https://www.efcloud.tech",
     };
 
     /// <summary>
