@@ -204,6 +204,10 @@ public static class LandingCors
         "https://bunker-app.com", "https://www.bunker-app.com",
         "https://dashflow.com.ar", "https://www.dashflow.com.ar",
         "https://efcloud.tech", "https://www.efcloud.tech",
+        // Rootia: solo la lista de espera (api/public/waitlist); no es un producto del CRM.
+        "https://rootia.com.ar", "https://www.rootia.com.ar",
+        // Donde vive la landing de Rootia (GitHub Pages) hasta que rootia.com.ar esté delegado.
+        "https://ericfrick132.github.io",
     };
 
     /// <summary>

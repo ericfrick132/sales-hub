@@ -7138,6 +7138,71 @@ namespace SalesHub.Infrastructure.Persistence.Migrations
                     b.ToTable("voice_calibration_takes", (string)null);
                 });
 
+            modelBuilder.Entity("SalesHub.Core.Domain.Entities.WaitlistSignup", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Business")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("business");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("email");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Page")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("page");
+
+                    b.Property<string>("Phone")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("phone");
+
+                    b.Property<string>("ProductKey")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("product_key");
+
+                    b.Property<string>("RawJson")
+                        .HasColumnType("text")
+                        .HasColumnName("raw_json");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_waitlist_signups");
+
+                    b.HasIndex("ProductKey", "CreatedAt")
+                        .HasDatabaseName("ix_waitlist_signups_product_key_created_at");
+
+                    b.HasIndex("ProductKey", "Phone")
+                        .IsUnique()
+                        .HasDatabaseName("ix_waitlist_signups_product_key_phone");
+
+                    b.ToTable("waitlist_signups", (string)null);
+                });
+
             modelBuilder.Entity("SalesHub.Core.Domain.Entities.CompetitorComment", b =>
                 {
                     b.HasOne("SalesHub.Core.Domain.Entities.CompetitorPost", "Post")

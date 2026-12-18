@@ -132,6 +132,8 @@ public class ApplicationDbContext : DbContext
     public DbSet<AppMetricsDaily> AppMetricsDaily => Set<AppMetricsDaily>();
     /// <summary>Cobros reales de cada app a sus tenants: MRR de antes de las fotos diarias.</summary>
     public DbSet<AppPaidPeriod> AppPaidPeriods => Set<AppPaidPeriod>();
+    /// <summary>Lista de espera de productos que todavía no abrieron (Rootia). No son leads: nadie les escribe solo.</summary>
+    public DbSet<WaitlistSignup> WaitlistSignups => Set<WaitlistSignup>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
