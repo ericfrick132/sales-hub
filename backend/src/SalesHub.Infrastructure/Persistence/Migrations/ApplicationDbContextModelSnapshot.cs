@@ -292,6 +292,21 @@ namespace SalesHub.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("cancelled_at");
 
+                    b.Property<string>("ContactName")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("contact_name");
+
+                    b.Property<string>("ContactPhone")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("contact_phone");
+
+                    b.Property<string>("Country")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("country");
+
                     b.Property<DateTimeOffset?>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -6984,7 +6999,7 @@ namespace SalesHub.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_sent_at");
 
-                    b.Property<Guid>("MediaAssetId")
+                    b.Property<Guid?>("MediaAssetId")
                         .HasColumnType("uuid")
                         .HasColumnName("media_asset_id");
 
@@ -7653,7 +7668,6 @@ namespace SalesHub.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("MediaAssetId")
                         .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
                         .HasConstraintName("fk_video_campaigns_media_assets_media_asset_id");
 
                     b.Navigation("MediaAsset");

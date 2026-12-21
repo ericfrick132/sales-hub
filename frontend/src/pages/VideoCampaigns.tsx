@@ -8,13 +8,13 @@ import type { Product } from '../lib/types';
 
 type Campaign = {
   id: string; name: string; productKey: string; instanceName: string;
-  messageBefore: string; mediaAssetId: string; videoName?: string | null; messageAfter: string;
+  messageBefore: string; mediaAssetId?: string | null; videoName?: string | null; messageAfter: string;
   perDay: number; windowFromHour: number; windowToHour: number; weekdays: number[];
   status: 'Draft' | 'Active' | 'Paused' | 'Done'; createdAt: string; startedAt?: string | null;
   total: number; pending: number; sent: number; failed: number; skipped: number; replied: number;
 };
 type Recipient = { leadId: string; name: string; phone?: string | null; status: string; sentAt?: string | null; repliedAt?: string | null; error?: string | null };
-type AudienceItem = { leadId: string; name: string; phone?: string | null; source: string; firstMessage?: string | null; lastActivity?: string | null; ourMessages: number; suggested: boolean; whyNot?: string | null; risk: 'bajo' | 'medio' | 'alto'; riskWhy: string };
+type AudienceItem = { leadId: string; name: string; phone?: string | null; source: string; firstMessage?: string | null; lastActivity?: string | null; ourMessages: number; suggested: boolean; whyNot?: string | null; risk: 'bajo' | 'medio' | 'alto'; riskWhy: string; greetName?: string | null };
 type Media = { id: string; fileName: string; mimeType: string; sizeBytes: number; createdAt: string };
 type SendLine = { instanceName: string; label: string; phone?: string | null; productKey?: string | null };
 type Segment = { key: string; label: string; total: number; suggested: number; bajo: number; medio: number; alto: number };
@@ -31,9 +31,20 @@ const SEGMENT_INTRO: Record<string, (app: string) => string> = {
   enfriados: (app) => `{hace un tiempo|hace unos meses} estuvimos hablando de ${app}, {te paso|te muestro} como es arrancar`,
   formulario: (app) => `{hace un tiempo|hace unos meses} dejaste tus datos para conocer ${app}, {te paso|te muestro} como es arrancar`,
   registrados: (app) => `vi que {hace un tiempo|hace unos meses} creaste tu cuenta en ${app}, {te paso|te muestro} como es arrancar`,
+  prueba: (app) => app === 'gymhero'
+    ? `{hace un tiempo|hace unos meses} creaste tu cuenta en gymhero y queriamos acercarte la posibilidad de mandarle a tus alumnos el recordatorio de la cuota por whatsapp, con el link para pagarla por mercado pago. asi baja mucho la morosidad`
+    : `vi que {hace un tiempo|hace unos meses} creaste tu cuenta en ${app}, {te paso|te muestro} como es arrancar`,
+};
+const DEFAULT_AFTER = 'podemos armar una demo hoy si queres con el equipo, en que horario podes?';
+// Cierre del grupo "prueba" (Eric 21/12/2026): ofrecer dejarlo andando, con la carga de alumnos gratis.
+const SEGMENT_AFTER: Record<string, (app: string) => string> = {
+  prueba: (app) => app === 'gymhero'
+    ? 'si queres te lo dejo configurado y te cargamos los alumnos gratis. te llamo y te cuento?'
+    : DEFAULT_AFTER,
 };
 const SEGMENT_SHORT: Record<string, string> = {
   escribieron: 'escribieron primero', enfriados: 'se enfriaron', formulario: 'formulario Meta', registrados: 'registrados en la app',
+  prueba: 'probaron y no pagan',
 };
 
 type Preview = { name?: string | null; before: string[]; after: string[] };
@@ -65,9 +76,9 @@ export default function VideoCampaigns() {
         <div>
           <h2 className="font-semibold text-lg">Campaña con video</h2>
           <p className="text-sm text-slate-500 max-w-2xl">
-            Un mensaje y un video a leads que nos escribieron primero y despues no contestaron. Sale de a uno, en la
-            franja que elijas, con tope diario. Cada lead la recibe una sola vez; si contesta, pasa a la persona de la
-            app con copia a vos.
+            Un mensaje, con video o solo texto, a un grupo de leads: los que nos escribieron y no contestaron, los que
+            probaron la app y no pagan, etc. Sale de a uno, en la franja que elijas, con tope diario. Cada lead la recibe
+            una sola vez; si contesta, pasa a la persona de la app con copia a vos.
           </p>
         </div>
         {!creating && <button className="btn-primary shrink-0" onClick={() => setCreating(true)}>+ Nueva campaña</button>}
@@ -111,7 +122,7 @@ function CampaignCard({ c }: { c: Campaign }) {
       <div className="flex flex-wrap items-center gap-2">
         <div className="font-semibold">{c.name}</div>
         <span className={clsx('text-[11px] rounded px-1.5 py-0.5', STATUS[c.status].cls)}>{STATUS[c.status].label}</span>
-        <span className="text-xs text-slate-500">{c.productKey} · {c.instanceName} · {c.videoName}</span>
+        <span className="text-xs text-slate-500">{c.productKey} · {c.instanceName} · {c.videoName ?? 'solo texto'}</span>
         <span className="text-xs text-slate-500">
           · {c.perDay}/dia de {c.windowFromHour} a {c.windowToHour} h ({c.weekdays.map((d) => DAYS[d - 1]).join(', ')})
         </span>
@@ -184,7 +195,7 @@ function NewCampaign({ onDone }: { onDone: () => void }) {
   const [name, setName] = useState('');
   const [mediaId, setMediaId] = useState('');
   const [before, setBefore] = useState('');
-  const [after, setAfter] = useState('podemos armar una demo hoy si queres con el equipo, en que horario podes?');
+  const [after, setAfter] = useState(DEFAULT_AFTER);
   const [perDay, setPerDay] = useState(20);
   const [from, setFrom] = useState(9);
   const [to, setTo] = useState(12);
@@ -215,6 +226,9 @@ function NewCampaign({ onDone }: { onDone: () => void }) {
     const app = product.displayName.toLowerCase();
     setName(`${product.displayName} · ${SEGMENT_SHORT[segment]} · ${new Date().toLocaleDateString('es-AR')}`);
     setBefore(`{hola|buenas|que tal} {nombre}, {como estas?|como va?|todo bien?} soy mateo de ${app}\n\n${SEGMENT_INTRO[segment](app)}`);
+    setAfter(SEGMENT_AFTER[segment]?.(app) ?? DEFAULT_AFTER);
+    // A los que probaron la app se les escribe por primera vez desde la linea: de a pocos.
+    if (segment === 'prueba') setPerDay(10);
     setPreview(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [productKey, segment, products.data]);
@@ -245,7 +259,7 @@ function NewCampaign({ onDone }: { onDone: () => void }) {
   const riskCount = (r: string) => (audience.data ?? []).filter((a) => a.risk === r).length;
 
   const selectedNames = useMemo(
-    () => (audience.data ?? []).filter((a) => selected.has(a.leadId)).slice(0, 3).map((a) => a.name),
+    () => (audience.data ?? []).filter((a) => selected.has(a.leadId)).slice(0, 3).map((a) => a.greetName ?? a.name),
     [audience.data, selected]);
 
   async function upload(f?: File) {
@@ -275,7 +289,7 @@ function NewCampaign({ onDone }: { onDone: () => void }) {
 
   const save = useMutation({
     mutationFn: async () => (await api.post<{ id: string; recipients: number; skippedHighRisk: number }>('/video-campaigns', {
-      name, productKey, instanceName, messageBefore: before, mediaAssetId: mediaId, messageAfter: after,
+      name, productKey, instanceName, messageBefore: before, mediaAssetId: mediaId || null, messageAfter: after,
       perDay, windowFromHour: from, windowToHour: to, weekdays, leadIds: [...selected],
     })).data,
     onSuccess: (r) => {
@@ -329,11 +343,11 @@ function NewCampaign({ onDone }: { onDone: () => void }) {
           <div className="grid lg:grid-cols-2 gap-4">
             <div className="space-y-3">
               <label className="text-sm block">
-                <div className="text-slate-500 mb-1">Mensaje antes del video</div>
+                <div className="text-slate-500 mb-1">{mediaId ? 'Mensaje antes del video' : 'Mensaje'}</div>
                 <textarea className="input w-full min-h-[110px] font-mono text-[13px]" value={before} onChange={(e) => { setBefore(e.target.value); setPreview(null); }} />
               </label>
               <label className="text-sm block">
-                <div className="text-slate-500 mb-1">Mensaje despues del video (opcional)</div>
+                <div className="text-slate-500 mb-1">{mediaId ? 'Mensaje despues del video (opcional)' : 'Cierre (opcional, sale despues del mensaje)'}</div>
                 <textarea className="input w-full min-h-[60px] font-mono text-[13px]" value={after} onChange={(e) => { setAfter(e.target.value); setPreview(null); }} />
               </label>
               <div className="text-xs text-slate-500 space-y-0.5">
@@ -348,7 +362,7 @@ function NewCampaign({ onDone }: { onDone: () => void }) {
                     <div key={i} className="rounded bg-[#efeae2] p-2 space-y-1">
                       <div className="text-[11px] text-slate-500">{p.name ?? 'sin nombre'}</div>
                       {p.before.map((b, j) => <div key={j} className="bg-[#d9fdd3] rounded px-2 py-1 text-sm w-fit max-w-[90%] ml-auto">{b}</div>)}
-                      <div className="bg-[#d9fdd3] rounded px-2 py-1 text-sm w-fit ml-auto text-slate-500">[video]</div>
+                      {mediaId && <div className="bg-[#d9fdd3] rounded px-2 py-1 text-sm w-fit ml-auto text-slate-500">[video]</div>}
                       {p.after.map((b, j) => <div key={j} className="bg-[#d9fdd3] rounded px-2 py-1 text-sm w-fit max-w-[90%] ml-auto">{b}</div>)}
                     </div>
                   ))}
@@ -358,14 +372,19 @@ function NewCampaign({ onDone }: { onDone: () => void }) {
 
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <div className="text-sm text-slate-500">Video</div>
+                <div className="text-sm text-slate-500">Video (opcional)</div>
                 <input ref={fileRef} type="file" accept="video/*,image/*" className="hidden" onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} />
                 <button className="btn-secondary text-sm" disabled={uploading} onClick={() => fileRef.current?.click()}>
                   {uploading ? 'Subiendo…' : 'Subir video'}
                 </button>
               </div>
-              {videos.length === 0 && !media.isLoading && <div className="text-xs text-slate-500">Todavia no hay videos de esta app. Subi uno (hasta 16 MB).</div>}
+              {videos.length === 0 && !media.isLoading && <div className="text-xs text-slate-500">Todavia no hay videos de esta app. Subi uno (hasta 16 MB) o manda solo texto.</div>}
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-[420px] overflow-y-auto">
+                <button type="button" onClick={() => setMediaId('')}
+                  className={clsx('rounded border p-1 text-left', !mediaId ? 'border-brand-600 ring-2 ring-brand-200' : 'border-slate-200')}>
+                  <div className="w-full aspect-[9/16] rounded bg-slate-50 flex items-center justify-center text-xs text-slate-500 text-center px-2">Sin video, solo texto</div>
+                  <div className="text-[11px] truncate mt-1">Sin video</div>
+                </button>
                 {videos.map((v) => (
                   <button key={v.id} type="button" onClick={() => setMediaId(v.id)}
                     className={clsx('rounded border p-1 text-left', mediaId === v.id ? 'border-brand-600 ring-2 ring-brand-200' : 'border-slate-200')}>
@@ -420,7 +439,7 @@ function NewCampaign({ onDone }: { onDone: () => void }) {
             </div>
             <div className="text-xs text-slate-500">
               {segments.data?.find((g) => g.key === segment)?.label ?? ''}.{' '}
-              {segment === 'enfriados' ? 'Se ve su ultimo mensaje; los que ya dijeron que no' : segment === 'escribieron' ? 'Se ve su primer mensaje; los que parecen basura' : 'Nunca nos escribieron; los de otro pais'} vienen destildados.
+              {segment === 'enfriados' ? 'Se ve su ultimo mensaje; los que ya dijeron que no' : segment === 'escribieron' ? 'Se ve su primer mensaje; los que parecen basura' : segment === 'prueba' ? 'Cuentas de la app que hoy no pagan, una por telefono; el saludo usa el nombre del dueño. Los que tienen otra cuenta que paga, los que ya dijeron que no y los de otro pais' : 'Nunca nos escribieron; los de otro pais'} vienen destildados.
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="text-slate-500">Riesgo de ban (desde esta linea):</span>
@@ -449,7 +468,7 @@ function NewCampaign({ onDone }: { onDone: () => void }) {
                       <td className="p-2 whitespace-nowrap">{a.name}</td>
                       <td className="p-2 text-xs tabular-nums whitespace-nowrap">{a.phone}</td>
                       <td className="p-2 text-xs">
-                        {a.firstMessage ? `"${a.firstMessage}"` : <span className="text-slate-400">{a.source === 'MetaLeadAd' ? 'formulario de Meta' : a.source === 'ProductReengage' ? 'se registro en la app' : 'nunca escribio'}</span>}
+                        {a.firstMessage ? (a.source === 'AppTenant' ? a.firstMessage : `"${a.firstMessage}"`) : <span className="text-slate-400">{a.source === 'MetaLeadAd' ? 'formulario de Meta' : a.source === 'ProductReengage' ? 'se registro en la app' : 'nunca escribio'}</span>}
                         {a.whyNot && <span className="ml-1 text-[10px] bg-rose-50 text-rose-600 border border-rose-200 rounded px-1">{a.whyNot}</span>}
                       </td>
                       <td className="p-2 text-xs whitespace-nowrap">{fmtDate(a.lastActivity)}</td>
@@ -462,7 +481,7 @@ function NewCampaign({ onDone }: { onDone: () => void }) {
           </div>
 
           <div className="flex justify-end gap-2">
-            <button className="btn-primary" disabled={save.isPending || !mediaId || !before.trim() || !instanceName || selected.size === 0 || !name.trim()}
+            <button className="btn-primary" disabled={save.isPending || !before.trim() || !instanceName || selected.size === 0 || !name.trim()}
               onClick={() => save.mutate()}>
               {save.isPending ? 'Guardando…' : `Guardar campaña (${selected.size} leads)`}
             </button>

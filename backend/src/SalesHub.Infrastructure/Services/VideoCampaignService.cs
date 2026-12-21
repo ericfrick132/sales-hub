@@ -17,20 +17,23 @@ public class VideoCampaignService
     private readonly ApplicationDbContext _db;
     private readonly IEvolutionClient _evo;
     private readonly PersonHandoffService _handoff;
+    private readonly IPhoneNormalizer _phones;
     private readonly ILogger<VideoCampaignService> _log;
 
     private static readonly TimeZoneInfo Art = TimeZoneInfo.FindSystemTimeZoneById("America/Argentina/Buenos_Aires");
 
     public VideoCampaignService(ApplicationDbContext db, IEvolutionClient evo, PersonHandoffService handoff,
-        ILogger<VideoCampaignService> log)
+        IPhoneNormalizer phones, ILogger<VideoCampaignService> log)
     {
-        _db = db; _evo = evo; _handoff = handoff; _log = log;
+        _db = db; _evo = evo; _handoff = handoff; _phones = phones; _log = log;
     }
 
     // ── Audiencia ──────────────────────────────────────────────────────────
 
+    /// <param name="GreetName">Nombre para el {nombre} del mensaje cuando no es <paramref name="Name"/> (en "prueba", el del dueño).</param>
     public record AudienceItem(Guid LeadId, string Name, string? Phone, string Source, string? FirstMessage,
-        DateTimeOffset? LastActivity, int OurMessages, bool Suggested, string? WhyNot, string Risk, string RiskWhy);
+        DateTimeOffset? LastActivity, int OurMessages, bool Suggested, string? WhyNot, string Risk, string RiskWhy,
+        string? GreetName = null);
 
     /// <summary>Lo que hace falta de un lead para medir el riesgo de ban de escribirle desde una línea.</summary>
     public record RiskInput(bool WroteEver, bool ChatOnLine, int Unanswered);
@@ -98,6 +101,7 @@ public class VideoCampaignService
         ["enfriados"] = "Charlaron con nosotros y se enfriaron",
         ["formulario"] = "Dejaron sus datos en un formulario de Meta y nunca contestaron",
         ["registrados"] = "Se registraron en la app y nunca contestaron",
+        [TrialSegment] = "Probaron la app y no pagan (prueba vencida, plan Gratis o ex clientes)",
     };
 
     /// <summary>
@@ -107,6 +111,7 @@ public class VideoCampaignService
     /// </summary>
     public async Task<List<AudienceItem>> AudienceAsync(string productKey, int minIdleDays, string segment, string instanceName, CancellationToken ct)
     {
+        if (segment == TrialSegment) return await TrialAudienceAsync(productKey, minIdleDays, instanceName, ct);
         var idleCut = DateTimeOffset.UtcNow.AddDays(-minIdleDays);
         var dead = new[] { LeadStatus.Closed, LeadStatus.Lost, LeadStatus.Blocked, LeadStatus.NoWhatsApp };
         var q =
@@ -175,6 +180,202 @@ public class VideoCampaignService
                 text.Length > 0 ? Trunc(text, 140) : null, r.last, r.Ours, why is null && risk != "alto", why, risk, riskWhy);
         }).ToList();
     }
+
+
+    // ── Grupo "prueba": cuentas de la app que no pagan ────────────────────────────
+
+    /// <summary>
+    /// Grupo de las cuentas que probaron la app y no pagan (Eric 21/12/2026: "hicieron prueba y no usaron o dejaron
+    /// de usar"). Sale de app_tenants (lo que reporta cada app), no de los chats: la mayoría nunca nos escribió.
+    /// </summary>
+    public const string TrialSegment = "prueba";
+
+    /// <summary>Estados de app_tenants que entran: prueba vencida, plan Gratis y ex clientes.</summary>
+    public static readonly string[] NotPayingStatuses = ["trial_expired", "free", "cancelled"];
+
+    private static readonly string[] PayingStatuses = ["active", "past_due"];
+
+    /// <summary>Tag de los contactos creados para una cuenta que no tenía contacto en el hub.</summary>
+    public const string TrialTag = "app-prueba";
+
+    private static string TrialStatusLabel(string status) => status switch
+    {
+        "trial_expired" => "prueba vencida",
+        "free" => "plan gratis",
+        "cancelled" => "ex cliente",
+        _ => status,
+    };
+
+    // Código de país para los teléfonos de cuentas de afuera que no lo traen.
+    private static readonly Dictionary<string, string> CountryCodes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["CL"] = "56", ["UY"] = "598", ["MX"] = "52", ["ES"] = "34", ["PE"] = "51", ["CO"] = "57",
+        ["PY"] = "595", ["BO"] = "591", ["EC"] = "593", ["US"] = "1", ["BR"] = "55",
+    };
+
+    /// <summary>
+    /// Id fijo del contacto de una cuenta que todavía no tiene uno: la lista lo muestra antes de que exista y se
+    /// crea recién al guardar la campaña (ver <see cref="EnsureTrialLeadsAsync"/>). Abrir la pantalla no crea nada.
+    /// </summary>
+    public static Guid TrialLeadId(string productKey, string externalId) =>
+        new(System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes($"app-tenant:{productKey}:{externalId}")));
+
+    /// <summary>Teléfono de WhatsApp de la cuenta, como lo guarda el hub (549… en Argentina), o null.</summary>
+    public string? TenantPhone(AppTenant t)
+    {
+        var raw = t.ContactPhone;
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        var digits = new string(raw.Where(char.IsDigit).ToArray());
+        if (digits.Length < 8) return null;
+        var country = string.IsNullOrWhiteSpace(t.Country) ? "AR" : t.Country!;
+        if (country.Equals("AR", StringComparison.OrdinalIgnoreCase) || digits.StartsWith("54"))
+            return _phones.NormalizeArStrict(raw);
+        if (CountryCodes.TryGetValue(country, out var cc) && !digits.StartsWith(cc) && !raw.TrimStart().StartsWith('+'))
+            return cc + digits.TrimStart('0');
+        return digits;
+    }
+
+    private sealed record TrialRow(AppTenant Tenant, string Phone, Lead? Lead, Guid LeadId);
+
+    /// <summary>
+    /// Una fila por teléfono: la cuenta que no paga y su contacto en el hub si ya tiene uno (el ligado por el
+    /// TenantLeadLinker, el re-enganche de esa cuenta o cualquiera de la app con ese número). Sin contacto, el id
+    /// fijo de <see cref="TrialLeadId"/>.
+    /// </summary>
+    private async Task<List<TrialRow>> TrialRowsAsync(string productKey, CancellationToken ct)
+    {
+        var tenants = await _db.AppTenants.AsNoTracking()
+            .Where(t => t.ProductKey == productKey && NotPayingStatuses.Contains(t.Status))
+            .ToListAsync(ct);
+        if (tenants.Count == 0) return new();
+
+        var linkedIds = tenants.Where(t => t.LeadId != null).Select(t => t.LeadId!.Value).ToList();
+        var externalIds = tenants.Select(t => t.ExternalId).ToList();
+        var phones = tenants.Select(TenantPhone).OfType<string>().Distinct().ToList();
+        var leads = await _db.Leads.AsNoTracking()
+            .Where(l => l.ProductKey == productKey && (linkedIds.Contains(l.Id)
+                || (l.Source == LeadSource.ProductReengage && l.ExternalId != null && externalIds.Contains(l.ExternalId))
+                || (l.WhatsappPhone != null && phones.Contains(l.WhatsappPhone))))
+            .ToListAsync(ct);
+        var byId = leads.ToDictionary(l => l.Id);
+        var byExternal = leads.Where(l => l.Source == LeadSource.ProductReengage && l.ExternalId != null)
+            .GroupBy(l => l.ExternalId!).ToDictionary(g => g.Key, g => g.First());
+        var byPhone = leads.Where(l => !string.IsNullOrEmpty(l.WhatsappPhone))
+            .GroupBy(l => l.WhatsappPhone!).ToDictionary(g => g.Key, g => g.OrderBy(l => l.CreatedAt).First());
+
+        var rows = new List<TrialRow>();
+        foreach (var t in tenants)
+        {
+            var tenantPhone = TenantPhone(t);
+            Lead? lead = null;
+            if (t.LeadId is { } lid) byId.TryGetValue(lid, out lead);
+            if (lead is null) byExternal.TryGetValue(t.ExternalId, out lead);
+            if (lead is null && tenantPhone is not null) byPhone.TryGetValue(tenantPhone, out lead);
+            var phone = !string.IsNullOrWhiteSpace(lead?.WhatsappPhone) ? lead!.WhatsappPhone! : tenantPhone;
+            if (phone is null) continue;
+            // El contacto tiene otro número: no se crea un segundo contacto, se usa el suyo.
+            rows.Add(new TrialRow(t, phone, lead, lead?.Id ?? TrialLeadId(productKey, t.ExternalId)));
+        }
+        // Un mismo dueño con varias cuentas de prueba recibe un solo mensaje: la que ya tiene contacto, si no la última.
+        return rows.GroupBy(r => r.Phone)
+            .Select(g => g.OrderByDescending(r => r.Lead is not null).ThenByDescending(r => r.Tenant.CreatedAt).First())
+            .ToList();
+    }
+
+    private async Task<List<AudienceItem>> TrialAudienceAsync(string productKey, int minIdleDays, string instanceName, CancellationToken ct)
+    {
+        var idleCut = DateTimeOffset.UtcNow.AddDays(-minIdleDays);
+        var rows = await TrialRowsAsync(productKey, ct);
+        if (rows.Count == 0) return new();
+
+        // El dueño que tiene otra cuenta que sí paga (mismo teléfono): no se le ofrece nada.
+        var payingPhones = (await _db.AppTenants.AsNoTracking()
+                .Where(t => t.ProductKey == productKey && PayingStatuses.Contains(t.Status) && t.Phones != null)
+                .Select(t => t.Phones!).ToListAsync(ct))
+            .SelectMany(p => p.Split(',', StringSplitOptions.RemoveEmptyEntries)).ToHashSet();
+
+        var leadIds = rows.Where(r => r.Lead is not null).Select(r => r.Lead!.Id).ToList();
+        var inCampaign = (await _db.VideoCampaignRecipients.AsNoTracking().Where(r => leadIds.Contains(r.LeadId))
+            .Select(r => r.LeadId).ToListAsync(ct)).ToHashSet();
+        var activity = await _db.ConversationMessages.AsNoTracking().Where(m => leadIds.Contains(m.LeadId))
+            .GroupBy(m => m.LeadId)
+            .Select(g => new { g.Key, Last = g.Max(m => m.Timestamp), Ours = g.Count(m => m.Direction == MessageDirection.Outbound) })
+            .ToDictionaryAsync(x => x.Key, ct);
+        var risks = leadIds.Count > 0 ? await RiskInputsAsync(leadIds, instanceName, ct) : new();
+        var dead = new[] { LeadStatus.Lost, LeadStatus.Blocked, LeadStatus.NoWhatsApp };
+
+        var items = new List<AudienceItem>();
+        foreach (var r in rows)
+        {
+            var t = r.Tenant;
+            if (r.Lead is { } l && (dead.Contains(l.Status) || inCampaign.Contains(l.Id) || l.Tags.Contains("sandbox"))) continue;
+            activity.TryGetValue(r.LeadId, out var act);
+            var last = act?.Last ?? t.CreatedAt ?? r.Lead?.CreatedAt;
+            if (last is not null && last > idleCut) continue;
+
+            string? why = null;
+            var digits = new string(r.Phone.Where(char.IsDigit).ToArray());
+            if (!digits.StartsWith("54") && digits.Length != 10) why = "numero de otro pais";
+            else if (digits.Length >= 8 && payingPhones.Contains(digits[^8..])) why = "tiene otra cuenta que paga";
+            else if (r.Lead?.Tags.Contains(Outbound.OutboundService.RejectedTag) == true) why = "ya dijo que no";
+
+            var (risk, riskWhy) = risks.TryGetValue(r.LeadId, out var ri) ? RiskOf(ri) : RiskOf(new RiskInput(false, false, 0));
+            var context = $"{TrialStatusLabel(t.Status)} · alta {t.CreatedAt?.ToString("dd/MM/yy") ?? "?"}"
+                          + (r.Lead is null ? " · sin contacto en el hub (se crea al guardar)" : "");
+            items.Add(new AudienceItem(r.LeadId, t.Name ?? r.Lead?.Name ?? t.ContactName ?? "(sin nombre)", r.Phone, "AppTenant",
+                context, last, act?.Ours ?? 0, why is null && risk != "alto", why, risk, riskWhy,
+                GreetName: t.ContactName ?? ""));
+        }
+        return items.OrderBy(i => i.Suggested ? 0 : 1).ThenByDescending(i => i.LastActivity).ToList();
+    }
+
+    /// <summary>
+    /// Al guardar una campaña del grupo "prueba": crea el contacto de las cuentas elegidas que no tenían uno. Nace
+    /// "contactado" (Sent) con el bot silenciado y sin vendedor: así el reparto, las cadencias, el outbound y los
+    /// seguimientos de la IA no lo tocan y lo único que le llega es la campaña. La fecha de alta es la de la cuenta,
+    /// para no inflar los "leads nuevos" del dashboard. Devuelve cuántos creó.
+    /// </summary>
+    public async Task<int> EnsureTrialLeadsAsync(string productKey, IReadOnlyCollection<Guid> leadIds, CancellationToken ct)
+    {
+        var existing = await _db.Leads.Where(l => leadIds.Contains(l.Id)).Select(l => l.Id).ToListAsync(ct);
+        var missing = leadIds.Except(existing).ToHashSet();
+        if (missing.Count == 0) return 0;
+        var now = DateTimeOffset.UtcNow;
+        var created = 0;
+        foreach (var r in (await TrialRowsAsync(productKey, ct)).Where(r => r.Lead is null && missing.Contains(r.LeadId)))
+        {
+            var t = r.Tenant;
+            _db.Leads.Add(new Lead
+            {
+                Id = r.LeadId,
+                ProductKey = productKey,
+                Source = LeadSource.ProductReengage,
+                ExternalId = t.ExternalId,
+                Name = Cut((t.Name ?? t.ContactName ?? "Cuenta sin nombre").Trim(), 256),
+                Country = string.IsNullOrWhiteSpace(t.Country) ? "AR" : t.Country!,
+                RawPhone = t.ContactPhone,
+                WhatsappPhone = r.Phone,
+                Status = LeadStatus.Sent,
+                BotMutedAt = now,
+                Tags = new List<string> { TrialTag },
+                Notes = $"Cuenta {t.ExternalId} de la app ({TrialStatusLabel(t.Status)}). Creado para la campaña a los que probaron y no pagan.",
+                CreatedAt = t.CreatedAt ?? now,
+                UpdatedAt = now,
+            });
+            created++;
+        }
+        if (created > 0) await _db.SaveChangesAsync(ct);
+        _log.LogInformation("Campaña {Product}: {Created} contactos creados para cuentas que no tenían", productKey, created);
+        return created;
+    }
+
+    /// <summary>La cuenta de la app de este contacto (ligada, o la del re-enganche), o null.</summary>
+    private Task<AppTenant?> TenantOfAsync(Lead lead, CancellationToken ct) =>
+        _db.AppTenants.AsNoTracking()
+            .Where(t => t.ProductKey == lead.ProductKey && t.Status != "deleted"
+                && (t.LeadId == lead.Id || (lead.Source == LeadSource.ProductReengage && t.ExternalId == lead.ExternalId)))
+            .OrderByDescending(t => t.LeadId == lead.Id)
+            .FirstOrDefaultAsync(ct);
 
     // ── Envío ──────────────────────────────────────────────────────────────
 
@@ -271,17 +472,18 @@ public class VideoCampaignService
     /// <summary>Manda la campaña completa a un número (prueba). No crea lead ni registra nada.</summary>
     public async Task<bool> SendTestAsync(VideoCampaign c, string phone, string? sampleName, CancellationToken ct)
     {
-        var asset = await _db.MediaAssets.AsNoTracking().FirstAsync(m => m.Id == c.MediaAssetId, ct);
+        var asset = c.MediaAssetId is { } mid ? await _db.MediaAssets.AsNoTracking().FirstAsync(m => m.Id == mid, ct) : null;
         var rnd = new Random();
         foreach (var b in Bubbles(Render(c.MessageBefore, sampleName, rnd)))
         {
             await TypeAsync(c.InstanceName, phone, b, ct);
             if (!await _evo.SendTextAsync(c.InstanceName, phone, b, ct)) return false;
         }
-        if (!await _evo.SendMediaAsync(c.InstanceName, phone, asset.Content, asset.MimeType, asset.FileName, null, ct)) return false;
+        if (asset is not null
+            && !await _evo.SendMediaAsync(c.InstanceName, phone, asset.Content, asset.MimeType, asset.FileName, null, ct)) return false;
         foreach (var b in Bubbles(Render(c.MessageAfter, sampleName, rnd)))
         {
-            await Task.Delay(TimeSpan.FromSeconds(4), ct);
+            await Task.Delay(TimeSpan.FromSeconds(asset is not null ? 4 : 2), ct);
             await TypeAsync(c.InstanceName, phone, b, ct);
             if (!await _evo.SendTextAsync(c.InstanceName, phone, b, ct)) return false;
         }
@@ -304,8 +506,14 @@ public class VideoCampaignService
 
         var wroteMeanwhile = await _db.ConversationMessages.AnyAsync(m => m.LeadId == lead.Id
             && m.Direction == MessageDirection.Inbound && m.Timestamp > c.CreatedAt, ct);
+        // Si es el contacto de una cuenta de la app: el que ya paga no recibe nada, y el que tiene cuenta pero no paga
+        // sí, aunque esté en "Closed" (así queda el que abrió la cuenta con el bot).
+        var tenant = await TenantOfAsync(lead, ct);
+        var tenantNotPaying = tenant is not null && NotPayingStatuses.Contains(tenant.Status);
         string? skip = string.IsNullOrWhiteSpace(lead.WhatsappPhone) ? "sin telefono"
-            : lead.Status is LeadStatus.Closed or LeadStatus.Lost or LeadStatus.Blocked or LeadStatus.NoWhatsApp ? $"estado {lead.Status}"
+            : tenant is not null && PayingStatuses.Contains(tenant.Status) ? "ya paga la app"
+            : lead.Status is LeadStatus.Lost or LeadStatus.Blocked or LeadStatus.NoWhatsApp ? $"estado {lead.Status}"
+            : lead.Status == LeadStatus.Closed && !tenantNotPaying ? $"estado {lead.Status}"
             : wroteMeanwhile ? "escribio despues de armar la campaña"
             : null;
         if (skip is null)
@@ -321,10 +529,14 @@ public class VideoCampaignService
             return true;
         }
 
-        var asset = await _db.MediaAssets.AsNoTracking().FirstAsync(m => m.Id == c.MediaAssetId, ct);
+        var asset = c.MediaAssetId is { } mid ? await _db.MediaAssets.AsNoTracking().FirstAsync(m => m.Id == mid, ct) : null;
         var phone = lead.WhatsappPhone!;
+        // Saludo: el nombre del dueño de la cuenta. Un contacto creado para la campaña se llama como el gimnasio
+        // ("hola osaka"): sin nombre del dueño, el saludo va sin nombre.
+        var greetName = lead.Tags.Contains(TrialTag) ? tenant?.ContactName : tenant?.ContactName ?? lead.Name;
         // Lo que conteste lo atiende una persona: el bot no se mete en esta charla.
         lead.BotMutedAt ??= now;
+        lead.SentAt ??= now;
         rec.Status = VideoCampaignRecipientStatus.Sent;
         rec.SentAt = now;
         c.LastSentAt = now;
@@ -334,9 +546,9 @@ public class VideoCampaignService
         {
             var rnd = SeededRandom(lead.Id);
             var parts = new List<(string Text, bool Video)>();
-            parts.AddRange(Bubbles(Render(c.MessageBefore, lead.Name, rnd)).Select(t => (t, false)));
-            parts.Add(($"[video] {asset.FileName}", true));
-            parts.AddRange(Bubbles(Render(c.MessageAfter, lead.Name, rnd)).Select(t => (t, false)));
+            parts.AddRange(Bubbles(Render(c.MessageBefore, greetName, rnd)).Select(t => (t, false)));
+            if (asset is not null) parts.Add(($"[video] {asset.FileName}", true));
+            parts.AddRange(Bubbles(Render(c.MessageAfter, greetName, rnd)).Select(t => (t, false)));
             var afterVideo = false;
             foreach (var p in parts)
             {
@@ -352,7 +564,7 @@ public class VideoCampaignService
                 _db.ConversationMessages.Add(msg);
                 await _db.SaveChangesAsync(ct);
                 var ok = p.Video
-                    ? await _evo.SendMediaAsync(c.InstanceName, phone, asset.Content, asset.MimeType, asset.FileName, null, ct)
+                    ? await _evo.SendMediaAsync(c.InstanceName, phone, asset!.Content, asset.MimeType, asset.FileName, null, ct)
                     : await _evo.SendTextAsync(c.InstanceName, phone, p.Text, ct);
                 if (!ok)
                 {
@@ -412,4 +624,5 @@ public class VideoCampaignService
     }
 
     private static string Trunc(string s, int max) => s.Length <= max ? s : s[..max] + "…";
+    private static string Cut(string s, int max) => s.Length <= max ? s : s[..max];
 }

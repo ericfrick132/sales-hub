@@ -8,7 +8,7 @@ using SalesHub.Infrastructure.Services;
 
 namespace SalesHub.Api.Controllers;
 
-/// <summary>Campañas de remarketing con video (Marketing → Campaña con video). Solo admin.</summary>
+/// <summary>Campañas de remarketing, con video o solo texto (Marketing → Campaña con video). Solo admin.</summary>
 [ApiController]
 [Route("api/video-campaigns")]
 [Authorize]
@@ -24,7 +24,7 @@ public class VideoCampaignsController : ControllerBase
     }
 
     public record CampaignDto(Guid Id, string Name, string ProductKey, string InstanceName, string MessageBefore,
-        Guid MediaAssetId, string? VideoName, string MessageAfter, int PerDay, int WindowFromHour, int WindowToHour,
+        Guid? MediaAssetId, string? VideoName, string MessageAfter, int PerDay, int WindowFromHour, int WindowToHour,
         List<int> Weekdays, string Status, DateTimeOffset CreatedAt, DateTimeOffset? StartedAt,
         int Total, int Pending, int Sent, int Failed, int Skipped, int Replied);
 
@@ -32,7 +32,7 @@ public class VideoCampaignsController : ControllerBase
         DateTimeOffset? RepliedAt, string? Error);
 
     public record SaveRequest(string Name, string ProductKey, string InstanceName, string MessageBefore,
-        Guid MediaAssetId, string? MessageAfter, int PerDay, int WindowFromHour, int WindowToHour,
+        Guid? MediaAssetId, string? MessageAfter, int PerDay, int WindowFromHour, int WindowToHour,
         List<int>? Weekdays, List<Guid> LeadIds);
 
     public record TestRequest(string Phone, string? SampleName);
@@ -118,6 +118,10 @@ public class VideoCampaignsController : ControllerBase
             WindowToHour = req.WindowToHour,
             Weekdays = req.Weekdays is { Count: > 0 } w ? w.Distinct().Where(d => d is >= 1 and <= 7).ToList() : new() { 1, 2, 3, 4 },
         };
+        // Grupo "prueba": las cuentas elegidas que no tenían contacto en el hub lo tienen recién ahora.
+        await _svc.EnsureTrialLeadsAsync(req.ProductKey, req.LeadIds.Distinct().ToList(), ct);
+        var known = await _db.Leads.Where(l => req.LeadIds.Contains(l.Id)).Select(l => l.Id).ToListAsync(ct);
+        req = req with { LeadIds = req.LeadIds.Intersect(known).ToList() };
         // Solo leads que no recibieron ninguna campaña con video.
         var already = await _db.VideoCampaignRecipients.Where(r => req.LeadIds.Contains(r.LeadId)).Select(r => r.LeadId).ToListAsync(ct);
         // Riesgo alto de ban (ya ignoraron 3+ mensajes, o nunca escribieron y les mandamos 2+): no entran nunca.
@@ -218,9 +222,11 @@ public class VideoCampaignsController : ControllerBase
         if (r.WindowFromHour is < 7 or > 21 || r.WindowToHour <= r.WindowFromHour || r.WindowToHour > 22) return "Franja horaria invalida (entre 7 y 22 h)";
         if (r.LeadIds is not { Count: > 0 }) return "Elegi al menos un lead";
         if (await _svc.LineProblemAsync(r.InstanceName, ct) is { } problem) return problem;
+        // Sin video: campaña solo de texto.
+        if (r.MediaAssetId is null) return null;
         var asset = await _db.MediaAssets.AsNoTracking().Where(m => m.Id == r.MediaAssetId)
             .Select(m => new { m.MimeType, m.SizeBytes }).FirstOrDefaultAsync(ct);
-        if (asset is null) return "Elegi el video";
+        if (asset is null) return "Ese video ya no existe";
         if (!asset.MimeType.StartsWith("video/") && !asset.MimeType.StartsWith("image/")) return "El adjunto tiene que ser un video o una imagen";
         if (asset.SizeBytes > 16 * 1024 * 1024) return "El video pasa los 16 MB que acepta WhatsApp";
         return null;

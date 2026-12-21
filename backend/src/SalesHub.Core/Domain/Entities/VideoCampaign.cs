@@ -5,7 +5,7 @@ public enum VideoCampaignStatus { Draft = 0, Active = 1, Paused = 2, Done = 3 }
 public enum VideoCampaignRecipientStatus { Pending = 0, Sent = 1, Failed = 2, Skipped = 3 }
 
 /// <summary>
-/// Campaña de remarketing con video (pantalla Marketing → Campaña con video): un mensaje, un video
+/// Campaña de remarketing (pantalla Marketing → Campaña con video): un mensaje, un video opcional
 /// y la lista de leads elegidos a mano. Sale por UNA línea, de a uno, dentro de la franja horaria y
 /// con tope diario. Cada lead la recibe una sola vez; si contesta, se le pasa a la persona del
 /// pase de la app (Mateo) con copia al maestro, igual que la pre-calificación.
@@ -21,7 +21,8 @@ public class VideoCampaign
 
     /// <summary>Texto antes del video. "{nombre}" se reemplaza por el nombre de pila (o se saca si no hay). Líneas en blanco = burbujas separadas.</summary>
     public string MessageBefore { get; set; } = string.Empty;
-    public Guid MediaAssetId { get; set; }
+    /// <summary>Video o imagen entre los dos textos. null = campaña solo de texto (21/12/2026).</summary>
+    public Guid? MediaAssetId { get; set; }
     public MediaAsset? MediaAsset { get; set; }
     /// <summary>Texto después del video (opcional), ej. el cierre "podemos armar una demo…".</summary>
     public string MessageAfter { get; set; } = string.Empty;

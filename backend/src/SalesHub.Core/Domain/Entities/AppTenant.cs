@@ -38,6 +38,17 @@ public class AppTenant
     /// <summary>Últimos 8 dígitos de sus teléfonos, separados por coma: con eso se lo cruza con su lead.</summary>
     public string? Phones { get; set; }
     public string? Email { get; set; }
+
+    /// <summary>
+    /// Teléfono completo del dueño (o del admin), tal como lo cargó en la app: con esto se le escribe en las
+    /// campañas a los que probaron y no pagan (Marketing → Campaña). Solo lo mandan las apps que lo reportan.
+    /// </summary>
+    public string? ContactPhone { get; set; }
+    /// <summary>Nombre del dueño, para el saludo ("hola juan").</summary>
+    public string? ContactName { get; set; }
+    /// <summary>País de la cuenta (AR, CL, UY…), para leer el teléfono.</summary>
+    public string? Country { get; set; }
+
     /// <summary>Anuncio de Meta que la app guardó en el alta (suele faltar: por eso el cruce con el lead).</summary>
     public string? AdId { get; set; }
 
