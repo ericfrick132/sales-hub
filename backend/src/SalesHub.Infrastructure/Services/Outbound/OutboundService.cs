@@ -282,7 +282,9 @@ public class OutboundService
 
     public async Task<LineState> StateAsync(EvolutionInstance line, CancellationToken ct)
     {
-        var used = await UsedTodayAsync(line.InstanceName, ct);
+        // El tope es del NÚMERO: cuentan también los primeros contactos de las campañas que salen por esta línea
+        // (ver LinePacing, Eric 21/12/2026: "recordá el pacing para que no nos baneen").
+        var used = await LinePacing.FirstContactsTodayAsync(_db, line.InstanceName, ct);
         var cap = line.OutboundCap;
         LineState Wait(string why, DateTimeOffset? at = null) => new(false, why, at, used, cap);
 
@@ -315,6 +317,11 @@ public class OutboundService
             var next = last.CreatedAt + GapAfter(last.Id);
             if (next > now) return Wait("Espaciando entre contactos", next);
         }
+        // Lo último que mandó una campaña por esta misma línea también espacia.
+        var lastCampaign = await _db.VideoCampaigns.AsNoTracking().Where(c => c.InstanceName == line.InstanceName)
+            .MaxAsync(c => c.LastSentAt, ct);
+        if (lastCampaign is { } lc && lc + LinePacing.MinGap(_config) > now)
+            return Wait("Espaciando con la campaña que sale por esta linea", lc + LinePacing.MinGap(_config));
         return new LineState(true, "Lista para mandar", now, used, cap);
     }
 

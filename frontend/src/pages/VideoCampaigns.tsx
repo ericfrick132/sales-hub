@@ -420,7 +420,10 @@ function NewCampaign({ onDone }: { onDone: () => void }) {
                 ))}
               </div>
             </div>
-            <div className="text-xs text-slate-500">Hora Argentina. 9 a 12 de lunes a jueves es la franja que mas contesta.</div>
+            <div className="text-xs text-slate-500">
+              Hora Argentina. 9 a 12 de lunes a jueves es la franja que mas contesta. Para que no banee el numero, la linea
+              abre hasta 10 charlas nuevas por dia sumando campañas y outbound, con 20 min como minimo entre una y otra.
+            </div>
           </div>
 
           <div className="space-y-2">
