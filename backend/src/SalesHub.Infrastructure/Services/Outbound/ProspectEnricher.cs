@@ -170,11 +170,17 @@ public partial class ProspectEnricher
             }
         }
 
-        // Sin teléfono de Maps pero con WhatsApp publicado en la web: ese es el número.
+        // Sin teléfono de Maps pero con WhatsApp publicado en la web: ese es el número, salvo que ya sea de otro contacto
+        // de la app (ej. el dueño de una cuenta que probó la app, 21/12/2026). El índice único (app, teléfono) no deja
+        // repetirlo y el lote entero del enricher no se guardaba (23505 el 21/12/2026).
         if (string.IsNullOrWhiteSpace(lead.WhatsappPhone) && waFromWeb is not null)
         {
             lead.RawPhone ??= waFromWeb;
-            lead.WhatsappPhone = _phone.NormalizeBusiness(waFromWeb, "54");
+            var norm = _phone.NormalizeBusiness(waFromWeb, "54");
+            var taken = norm is not null
+                && (_db.Leads.Local.Any(l => l.Id != lead.Id && l.ProductKey == lead.ProductKey && l.WhatsappPhone == norm)
+                    || await _db.Leads.AnyAsync(l => l.ProductKey == lead.ProductKey && l.WhatsappPhone == norm && l.Id != lead.Id, ct));
+            if (!taken) lead.WhatsappPhone = norm;
         }
 
         // Lo verificado en Instagram no lo pisa la web (salvo que la web también publique el WhatsApp). Tampoco el
@@ -284,7 +290,8 @@ public partial class ProspectEnricher
                 if (Suffix(norm) != Suffix(lead.WhatsappPhone))
                 {
                     // Se le escribe al número que publican para WhatsApp (salvo que ya sea de otro lead de la app).
-                    var taken = await _db.Leads.AnyAsync(l => l.ProductKey == lead.ProductKey && l.WhatsappPhone == norm && l.Id != lead.Id, ct);
+                    var taken = _db.Leads.Local.Any(l => l.Id != lead.Id && l.ProductKey == lead.ProductKey && l.WhatsappPhone == norm)
+                        || await _db.Leads.AnyAsync(l => l.ProductKey == lead.ProductKey && l.WhatsappPhone == norm && l.Id != lead.Id, ct);
                     if (!taken)
                     {
                         lead.RawPhone ??= wa;
