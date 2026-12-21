@@ -26,14 +26,15 @@ public class VideoCampaignsController : ControllerBase
     public record CampaignDto(Guid Id, string Name, string ProductKey, string InstanceName, string MessageBefore,
         Guid? MediaAssetId, string? VideoName, string MessageAfter, int PerDay, int WindowFromHour, int WindowToHour,
         List<int> Weekdays, string Status, DateTimeOffset CreatedAt, DateTimeOffset? StartedAt,
-        int Total, int Pending, int Sent, int Failed, int Skipped, int Replied);
+        int Total, int Pending, int Sent, int Failed, int Skipped, int Replied, string Channel = VideoCampaign.WhatsAppChannel,
+        string? EmailSubject = null);
 
     public record RecipientDto(Guid LeadId, string Name, string? Phone, string Status, DateTimeOffset? SentAt,
         DateTimeOffset? RepliedAt, string? Error);
 
     public record SaveRequest(string Name, string ProductKey, string InstanceName, string MessageBefore,
         Guid? MediaAssetId, string? MessageAfter, int PerDay, int WindowFromHour, int WindowToHour,
-        List<int>? Weekdays, List<Guid> LeadIds);
+        List<int>? Weekdays, List<Guid> LeadIds, string? Segment = null, string? EmailSubject = null);
 
     public record TestRequest(string Phone, string? SampleName);
 
@@ -50,7 +51,7 @@ public class VideoCampaignsController : ControllerBase
                 c.Recipients.Count(r => r.Status == VideoCampaignRecipientStatus.Sent),
                 c.Recipients.Count(r => r.Status == VideoCampaignRecipientStatus.Failed),
                 c.Recipients.Count(r => r.Status == VideoCampaignRecipientStatus.Skipped),
-                c.Recipients.Count(r => r.RepliedAt != null)))
+                c.Recipients.Count(r => r.RepliedAt != null), c.Channel, c.EmailSubject))
             .ToListAsync(ct);
         return Ok(rows);
     }
@@ -61,7 +62,7 @@ public class VideoCampaignsController : ControllerBase
         if (!CurrentUser.IsAdmin(User)) return Forbid();
         var rows = await _db.VideoCampaignRecipients.AsNoTracking().Where(r => r.CampaignId == id)
             .OrderByDescending(r => r.RepliedAt != null).ThenByDescending(r => r.SentAt).ThenBy(r => r.Lead!.Name)
-            .Select(r => new RecipientDto(r.LeadId, r.Lead!.Name, r.Lead.WhatsappPhone, r.Status.ToString(),
+            .Select(r => new RecipientDto(r.LeadId, r.Lead!.Name, r.Email ?? r.Lead.WhatsappPhone, r.Status.ToString(),
                 r.SentAt, r.RepliedAt, r.Error))
             .ToListAsync(ct);
         return Ok(rows);
@@ -103,7 +104,11 @@ public class VideoCampaignsController : ControllerBase
     public async Task<IActionResult> Create([FromBody] SaveRequest req, CancellationToken ct)
     {
         if (!CurrentUser.IsAdmin(User)) return Forbid();
+        var byMail = req.Segment == VideoCampaignService.TrialMailSegment;
+        // Por mail no hay línea: el tope y el espaciado se cuentan entre las campañas por mail.
+        if (byMail) req = req with { InstanceName = VideoCampaign.EmailChannel, MediaAssetId = null };
         if (await Validate(req, ct) is { } error) return BadRequest(new { error });
+        if (byMail) return await CreateMailAsync(req, ct);
         var c = new VideoCampaign
         {
             Id = Guid.NewGuid(),
@@ -135,6 +140,36 @@ public class VideoCampaignsController : ControllerBase
         return Ok(new { id = c.Id, recipients = leadIds.Count, skippedAlreadyInCampaign = already.Count, skippedHighRisk = highRisk.Count });
     }
 
+    /// <summary>Campaña por mail a los que probaron y no tienen WhatsApp: cada lead elegido con el mail de su cuenta.</summary>
+    private async Task<IActionResult> CreateMailAsync(SaveRequest req, CancellationToken ct)
+    {
+        var emails = await _svc.EnsureTrialMailLeadsAsync(req.ProductKey, req.LeadIds.Distinct().ToList(), ct);
+        var alreadyMailed = await _db.VideoCampaignRecipients
+            .Where(r => emails.Keys.Contains(r.LeadId) && r.Campaign!.Channel == VideoCampaign.EmailChannel)
+            .Select(r => r.LeadId).ToListAsync(ct);
+        var ids = emails.Keys.Except(alreadyMailed).ToList();
+        if (ids.Count == 0) return BadRequest(new { error = "Ninguno de los elegidos esta disponible" });
+        var c = new VideoCampaign
+        {
+            Id = Guid.NewGuid(),
+            Name = req.Name.Trim(),
+            ProductKey = req.ProductKey,
+            InstanceName = VideoCampaign.EmailChannel,
+            Channel = VideoCampaign.EmailChannel,
+            EmailSubject = req.EmailSubject!.Trim(),
+            MessageBefore = req.MessageBefore.Trim(),
+            MessageAfter = (req.MessageAfter ?? "").Trim(),
+            PerDay = req.PerDay,
+            WindowFromHour = req.WindowFromHour,
+            WindowToHour = req.WindowToHour,
+            Weekdays = req.Weekdays is { Count: > 0 } w ? w.Distinct().Where(d => d is >= 1 and <= 7).ToList() : new() { 1, 2, 3, 4, 5 },
+        };
+        c.Recipients = ids.Select(id => new VideoCampaignRecipient { Id = Guid.NewGuid(), CampaignId = c.Id, LeadId = id, Email = emails[id] }).ToList();
+        _db.VideoCampaigns.Add(c);
+        await _db.SaveChangesAsync(ct);
+        return Ok(new { id = c.Id, recipients = ids.Count, skippedAlreadyInCampaign = alreadyMailed.Count, skippedHighRisk = 0 });
+    }
+
     public record PreviewRequest(string MessageBefore, string? MessageAfter, List<string?>? Names);
 
     /// <summary>Cómo queda el mensaje para algunos leads (variantes + nombre), sin mandar nada.</summary>
@@ -162,6 +197,12 @@ public class VideoCampaignsController : ControllerBase
         if (!CurrentUser.IsAdmin(User)) return Forbid();
         var c = await _db.VideoCampaigns.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
         if (c is null) return NotFound();
+        if (c.Channel == VideoCampaign.EmailChannel)
+        {
+            if (string.IsNullOrWhiteSpace(req.Phone) || !req.Phone.Contains('@')) return BadRequest(new { error = "Poné tu mail" });
+            return await _svc.SendTestAsync(c, req.Phone.Trim(), req.SampleName, ct)
+                ? Ok(new { sent = true }) : StatusCode(502, new { error = "El relay de mail no lo acepto" });
+        }
         var phone = _phones.NormalizeArStrict(req.Phone);
         if (phone is null) return BadRequest(new { error = "Numero invalido" });
         if (await _svc.LineProblemAsync(c.InstanceName, ct) is { } problem) return BadRequest(new { error = problem });
@@ -205,7 +246,8 @@ public class VideoCampaignsController : ControllerBase
         var c = await _db.VideoCampaigns.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (c is null) return NotFound();
         if (c.Status == VideoCampaignStatus.Done) return BadRequest(new { error = "La campaña ya termino" });
-        if (status == VideoCampaignStatus.Active && await _svc.LineProblemAsync(c.InstanceName, ct) is { } problem)
+        if (status == VideoCampaignStatus.Active && c.Channel != VideoCampaign.EmailChannel
+            && await _svc.LineProblemAsync(c.InstanceName, ct) is { } problem)
             return BadRequest(new { error = problem });
         var pruned = status == VideoCampaignStatus.Active ? await _svc.PruneHighRiskAsync(c, ct) : 0;
         c.Status = status;
@@ -221,6 +263,8 @@ public class VideoCampaignsController : ControllerBase
         if (r.PerDay is < 1 or > 40) return "El tope por dia va de 1 a 40";
         if (r.WindowFromHour is < 7 or > 21 || r.WindowToHour <= r.WindowFromHour || r.WindowToHour > 22) return "Franja horaria invalida (entre 7 y 22 h)";
         if (r.LeadIds is not { Count: > 0 }) return "Elegi al menos un lead";
+        if (r.Segment == VideoCampaignService.TrialMailSegment)
+            return string.IsNullOrWhiteSpace(r.EmailSubject) ? "Escribi el asunto del mail" : null;
         if (await _svc.LineProblemAsync(r.InstanceName, ct) is { } problem) return problem;
         // Sin video: campaña solo de texto.
         if (r.MediaAssetId is null) return null;

@@ -84,6 +84,8 @@ public class VideoCampaignConfiguration : IEntityTypeConfiguration<VideoCampaign
         b.Property(x => x.Name).HasMaxLength(120).IsRequired();
         b.Property(x => x.ProductKey).HasMaxLength(64).IsRequired();
         b.Property(x => x.InstanceName).HasMaxLength(128).IsRequired();
+        b.Property(x => x.Channel).HasMaxLength(16).IsRequired().HasDefaultValue(VideoCampaign.WhatsAppChannel);
+        b.Property(x => x.EmailSubject).HasMaxLength(200);
         b.Property(x => x.Status).HasConversion<int>();
         b.Property(x => x.Weekdays).HasDefaultValueSql("'{1,2,3,4}'");
         b.HasOne(x => x.MediaAsset).WithMany().HasForeignKey(x => x.MediaAssetId).OnDelete(DeleteBehavior.Restrict);
@@ -99,6 +101,7 @@ public class VideoCampaignRecipientConfiguration : IEntityTypeConfiguration<Vide
         b.HasKey(x => x.Id);
         b.Property(x => x.Status).HasConversion<int>();
         b.Property(x => x.Error).HasMaxLength(500);
+        b.Property(x => x.Email).HasMaxLength(256);
         b.HasOne(x => x.Lead).WithMany().HasForeignKey(x => x.LeadId).OnDelete(DeleteBehavior.Cascade);
         // Un lead recibe cada campaña una sola vez.
         b.HasIndex(x => new { x.CampaignId, x.LeadId }).IsUnique();

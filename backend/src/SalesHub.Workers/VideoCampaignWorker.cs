@@ -48,12 +48,17 @@ public class VideoCampaignWorker : BackgroundService
             // Espaciado y tope por LÍNEA: dos campañas en el mismo número no se suman ni se pisan.
             if (await svc.LineLastSentAsync(c.InstanceName, ct) is { } last && DateTimeOffset.UtcNow - last < VideoCampaignService.NextGap(c, last)) continue;
             if (await svc.LineSentTodayAsync(c.InstanceName, ct) >= c.PerDay) continue;
+            var byMail = c.Channel == VideoCampaign.EmailChannel;
             // Ritmo del NÚMERO (LinePacing): el tope del día suma el outbound de la misma línea, y entre un primer
             // contacto y el siguiente pasan al menos 20 min aunque el anterior haya sido del outbound.
-            var line = await db.EvolutionInstances.AsNoTracking().FirstOrDefaultAsync(i => i.InstanceName == c.InstanceName, ct);
-            if (await LinePacing.FirstContactsTodayAsync(db, c.InstanceName, ct) >= LinePacing.DailyCap(line, _config)) continue;
-            if (await LinePacing.LastFirstContactAsync(db, c.InstanceName, ct) is { } any && DateTimeOffset.UtcNow - any < LinePacing.MinGap(_config)) continue;
-            if (await svc.LineProblemAsync(c.InstanceName, ct) is { } problem)
+            // Por mail no hay número de WhatsApp que cuidar: alcanza con su tope y su espaciado.
+            if (!byMail)
+            {
+                var line = await db.EvolutionInstances.AsNoTracking().FirstOrDefaultAsync(i => i.InstanceName == c.InstanceName, ct);
+                if (await LinePacing.FirstContactsTodayAsync(db, c.InstanceName, ct) >= LinePacing.DailyCap(line, _config)) continue;
+                if (await LinePacing.LastFirstContactAsync(db, c.InstanceName, ct) is { } any && DateTimeOffset.UtcNow - any < LinePacing.MinGap(_config)) continue;
+            }
+            if (!byMail && await svc.LineProblemAsync(c.InstanceName, ct) is { } problem)
             {
                 _log.LogDebug("Campaña con video {Name}: no manda ({Problem})", c.Name, problem);
                 continue;

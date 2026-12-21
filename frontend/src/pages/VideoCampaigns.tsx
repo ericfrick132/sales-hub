@@ -12,6 +12,7 @@ type Campaign = {
   perDay: number; windowFromHour: number; windowToHour: number; weekdays: number[];
   status: 'Draft' | 'Active' | 'Paused' | 'Done'; createdAt: string; startedAt?: string | null;
   total: number; pending: number; sent: number; failed: number; skipped: number; replied: number;
+  channel?: 'whatsapp' | 'email'; emailSubject?: string | null;
 };
 type Recipient = { leadId: string; name: string; phone?: string | null; status: string; sentAt?: string | null; repliedAt?: string | null; error?: string | null };
 type AudienceItem = { leadId: string; name: string; phone?: string | null; source: string; firstMessage?: string | null; lastActivity?: string | null; ourMessages: number; suggested: boolean; whyNot?: string | null; risk: 'bajo' | 'medio' | 'alto'; riskWhy: string; greetName?: string | null };
@@ -34,17 +35,26 @@ const SEGMENT_INTRO: Record<string, (app: string) => string> = {
   prueba: (app) => app === 'gymhero'
     ? `{hace un tiempo|hace unos meses} creaste tu cuenta en gymhero y queriamos acercarte la posibilidad de mandarle a tus alumnos el recordatorio de la cuota por whatsapp, con el link para pagarla por mercado pago. asi baja mucho la morosidad`
     : `vi que {hace un tiempo|hace unos meses} creaste tu cuenta en ${app}, {te paso|te muestro} como es arrancar`,
+  'prueba-mail': (app) => app === 'gymhero'
+    ? `{hace un tiempo|hace unos meses} creaste tu cuenta en gymhero y queriamos acercarte la posibilidad de mandarle a tus alumnos el recordatorio de la cuota por whatsapp, con el link para pagarla por mercado pago. asi baja mucho la morosidad`
+    : `vi que {hace un tiempo|hace unos meses} creaste tu cuenta en ${app}, {te paso|te muestro} como es arrancar`,
 };
+const MAIL_SEGMENT = 'prueba-mail';
 const DEFAULT_AFTER = 'podemos armar una demo hoy si queres con el equipo, en que horario podes?';
 // Cierre del grupo "prueba" (Eric 21/12/2026): ofrecer dejarlo andando, con la carga de alumnos gratis.
 const SEGMENT_AFTER: Record<string, (app: string) => string> = {
   prueba: (app) => app === 'gymhero'
     ? 'si queres te lo dejo configurado y te cargamos los alumnos gratis. te llamo y te cuento?'
     : DEFAULT_AFTER,
+  // Por mail no hay chat: que contesten el mail con su WhatsApp.
+  'prueba-mail': (app) => app === 'gymhero'
+    ? 'si queres te lo dejo configurado y te cargamos los alumnos gratis. respondeme este mail con tu whatsapp y te llamo'
+    : 'si queres respondeme este mail con tu whatsapp y te llamo',
 };
 const SEGMENT_SHORT: Record<string, string> = {
   escribieron: 'escribieron primero', enfriados: 'se enfriaron', formulario: 'formulario Meta', registrados: 'registrados en la app',
   prueba: 'probaron y no pagan',
+  'prueba-mail': 'probaron y no pagan, por mail',
 };
 
 type Preview = { name?: string | null; before: string[]; after: string[] };
@@ -122,7 +132,7 @@ function CampaignCard({ c }: { c: Campaign }) {
       <div className="flex flex-wrap items-center gap-2">
         <div className="font-semibold">{c.name}</div>
         <span className={clsx('text-[11px] rounded px-1.5 py-0.5', STATUS[c.status].cls)}>{STATUS[c.status].label}</span>
-        <span className="text-xs text-slate-500">{c.productKey} · {c.instanceName} · {c.videoName ?? 'solo texto'}</span>
+        <span className="text-xs text-slate-500">{c.productKey} · {c.channel === 'email' ? `por mail · "${c.emailSubject ?? ''}"` : `${c.instanceName} · ${c.videoName ?? 'solo texto'}`}</span>
         <span className="text-xs text-slate-500">
           · {c.perDay}/dia de {c.windowFromHour} a {c.windowToHour} h ({c.weekdays.map((d) => DAYS[d - 1]).join(', ')})
         </span>
@@ -152,8 +162,8 @@ function CampaignCard({ c }: { c: Campaign }) {
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <input className="input text-sm w-48" placeholder="Tu numero para la prueba" value={testPhone} onChange={(e) => setTestPhone(e.target.value)} />
-        <button className="btn-secondary text-sm" disabled={test.isPending || testPhone.replace(/\D/g, '').length < 10} onClick={() => test.mutate()}>
+        <input className="input text-sm w-48" placeholder={c.channel === 'email' ? 'Tu mail para la prueba' : 'Tu numero para la prueba'} value={testPhone} onChange={(e) => setTestPhone(e.target.value)} />
+        <button className="btn-secondary text-sm" disabled={test.isPending || (c.channel === 'email' ? !testPhone.includes('@') : testPhone.replace(/\D/g, '').length < 10)} onClick={() => test.mutate()}>
           {test.isPending ? 'Mandando…' : 'Mandarme una prueba'}
         </button>
         <button className="text-sm underline text-slate-600 ml-auto" onClick={() => setOpen(!open)}>
@@ -202,6 +212,8 @@ function NewCampaign({ onDone }: { onDone: () => void }) {
   const [weekdays, setWeekdays] = useState<number[]>([1, 2, 3, 4]);
   const [minIdleDays, setMinIdleDays] = useState(7);
   const [segment, setSegment] = useState('escribieron');
+  const [subject, setSubject] = useState('');
+  const byMail = segment === MAIL_SEGMENT;
   // Riesgo de ban que se acepta: "bajo" o "bajo y medio". El alto no se manda nunca.
   const [maxRisk, setMaxRisk] = useState<'bajo' | 'medio'>('medio');
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -229,6 +241,11 @@ function NewCampaign({ onDone }: { onDone: () => void }) {
     setAfter(SEGMENT_AFTER[segment]?.(app) ?? DEFAULT_AFTER);
     // A los que probaron la app se les escribe por primera vez desde la linea: de a pocos.
     if (segment === 'prueba') setPerDay(10);
+    // Por mail: mas por dia y todo el dia habil (no quema ninguna linea), sin video.
+    if (segment === MAIL_SEGMENT) {
+      setPerDay(40); setFrom(9); setTo(19); setWeekdays([1, 2, 3, 4, 5]); setMediaId('');
+      setSubject(app === 'gymhero' ? 'Recordatorio de la cuota para tus alumnos' : `Tu cuenta en ${product.displayName}`);
+    }
     setPreview(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [productKey, segment, products.data]);
@@ -289,8 +306,8 @@ function NewCampaign({ onDone }: { onDone: () => void }) {
 
   const save = useMutation({
     mutationFn: async () => (await api.post<{ id: string; recipients: number; skippedHighRisk: number }>('/video-campaigns', {
-      name, productKey, instanceName, messageBefore: before, mediaAssetId: mediaId || null, messageAfter: after,
-      perDay, windowFromHour: from, windowToHour: to, weekdays, leadIds: [...selected],
+      name, productKey, instanceName: byMail ? 'email' : instanceName, messageBefore: before, mediaAssetId: byMail ? null : (mediaId || null), messageAfter: after,
+      perDay, windowFromHour: from, windowToHour: to, weekdays, leadIds: [...selected], segment, emailSubject: byMail ? subject : null,
     })).data,
     onSuccess: (r) => {
       toast.success(`Campaña guardada con ${r.recipients} leads${r.skippedHighRisk ? ` (${r.skippedHighRisk} con riesgo alto quedaron afuera)` : ''}. Mandate una prueba y despues dale "Empezar a mandar".`);
@@ -327,8 +344,8 @@ function NewCampaign({ onDone }: { onDone: () => void }) {
           </select>
         </label>
         <label className="text-sm block">
-          <div className="text-slate-500 mb-1">Sale por la linea</div>
-          <select className="input w-full" value={instanceName} onChange={(e) => setInstanceName(e.target.value)}>
+          <div className="text-slate-500 mb-1">{byMail ? 'Sale por mail (la casilla de efcloud que manda los mails)' : 'Sale por la linea'}</div>
+          <select className="input w-full" value={instanceName} onChange={(e) => setInstanceName(e.target.value)} disabled={byMail}>
             {(lines.data ?? []).map((l) => <option key={l.instanceName} value={l.instanceName}>{l.label}{l.productKey ? ` (${l.productKey})` : ''}</option>)}
           </select>
         </label>
@@ -342,6 +359,12 @@ function NewCampaign({ onDone }: { onDone: () => void }) {
         <>
           <div className="grid lg:grid-cols-2 gap-4">
             <div className="space-y-3">
+              {byMail && (
+                <label className="text-sm block">
+                  <div className="text-slate-500 mb-1">Asunto del mail</div>
+                  <input className="input w-full" value={subject} onChange={(e) => setSubject(e.target.value)} />
+                </label>
+              )}
               <label className="text-sm block">
                 <div className="text-slate-500 mb-1">{mediaId ? 'Mensaje antes del video' : 'Mensaje'}</div>
                 <textarea className="input w-full min-h-[110px] font-mono text-[13px]" value={before} onChange={(e) => { setBefore(e.target.value); setPreview(null); }} />
@@ -370,7 +393,7 @@ function NewCampaign({ onDone }: { onDone: () => void }) {
               )}
             </div>
 
-            <div className="space-y-2">
+            {!byMail && <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <div className="text-sm text-slate-500">Video (opcional)</div>
                 <input ref={fileRef} type="file" accept="video/*,image/*" className="hidden" onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} />
@@ -398,7 +421,7 @@ function NewCampaign({ onDone }: { onDone: () => void }) {
                   </button>
                 ))}
               </div>
-            </div>
+            </div>}
           </div>
 
           <div className="flex flex-wrap items-end gap-3 text-sm">
@@ -442,7 +465,7 @@ function NewCampaign({ onDone }: { onDone: () => void }) {
             </div>
             <div className="text-xs text-slate-500">
               {segments.data?.find((g) => g.key === segment)?.label ?? ''}.{' '}
-              {segment === 'enfriados' ? 'Se ve su ultimo mensaje; los que ya dijeron que no' : segment === 'escribieron' ? 'Se ve su primer mensaje; los que parecen basura' : segment === 'prueba' ? 'Cuentas de la app que hoy no pagan, una por telefono; el saludo usa el nombre del dueño. Los que tienen otra cuenta que paga, los que ya dijeron que no y los de otro pais' : 'Nunca nos escribieron; los de otro pais'} vienen destildados.
+              {segment === 'enfriados' ? 'Se ve su ultimo mensaje; los que ya dijeron que no' : segment === 'escribieron' ? 'Se ve su primer mensaje; los que parecen basura' : segment === MAIL_SEGMENT ? 'Cuentas que no pagan y no tienen WhatsApp (sin telefono, su numero no tiene WhatsApp o la campaña de WhatsApp no salio), una por mail. Los que tienen otra cuenta que paga y los que ya dijeron que no' : segment === 'prueba' ? 'Cuentas de la app que hoy no pagan, una por telefono; el saludo usa el nombre del dueño. Los que tienen otra cuenta que paga, los que ya dijeron que no y los de otro pais' : 'Nunca nos escribieron; los de otro pais'} vienen destildados.
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="text-slate-500">Riesgo de ban (desde esta linea):</span>
@@ -484,7 +507,7 @@ function NewCampaign({ onDone }: { onDone: () => void }) {
           </div>
 
           <div className="flex justify-end gap-2">
-            <button className="btn-primary" disabled={save.isPending || !before.trim() || !instanceName || selected.size === 0 || !name.trim()}
+            <button className="btn-primary" disabled={save.isPending || !before.trim() || (!byMail && !instanceName) || (byMail && !subject.trim()) || selected.size === 0 || !name.trim()}
               onClick={() => save.mutate()}>
               {save.isPending ? 'Guardando…' : `Guardar campaña (${selected.size} leads)`}
             </button>

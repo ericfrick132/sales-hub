@@ -16,8 +16,17 @@ public class VideoCampaign
     public string Name { get; set; } = string.Empty;
     public string ProductKey { get; set; } = string.Empty;
 
-    /// <summary>Línea de Evolution por la que sale.</summary>
+    /// <summary>Línea de Evolution por la que sale. En las campañas por mail, <see cref="EmailChannel"/>.</summary>
     public string InstanceName { get; set; } = string.Empty;
+
+    public const string WhatsAppChannel = "whatsapp";
+    public const string EmailChannel = "email";
+
+    /// <summary>"whatsapp" (por la línea) o "email" (por el relay de mail, a los que no tienen WhatsApp; 21/12/2026).</summary>
+    public string Channel { get; set; } = WhatsAppChannel;
+
+    /// <summary>Asunto, solo en las campañas por mail.</summary>
+    public string? EmailSubject { get; set; }
 
     /// <summary>Texto antes del video. "{nombre}" se reemplaza por el nombre de pila (o se saca si no hay). Líneas en blanco = burbujas separadas.</summary>
     public string MessageBefore { get; set; } = string.Empty;
@@ -49,6 +58,9 @@ public class VideoCampaignRecipient
     public VideoCampaign? Campaign { get; set; }
     public Guid LeadId { get; set; }
     public Lead? Lead { get; set; }
+
+    /// <summary>A dónde va, en las campañas por mail (el lead no guarda mail: sale de la cuenta de la app).</summary>
+    public string? Email { get; set; }
 
     public VideoCampaignRecipientStatus Status { get; set; } = VideoCampaignRecipientStatus.Pending;
     public DateTimeOffset? SentAt { get; set; }

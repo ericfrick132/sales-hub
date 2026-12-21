@@ -18,14 +18,15 @@ public class VideoCampaignService
     private readonly IEvolutionClient _evo;
     private readonly PersonHandoffService _handoff;
     private readonly IPhoneNormalizer _phones;
+    private readonly IEmailSender _email;
     private readonly ILogger<VideoCampaignService> _log;
 
     private static readonly TimeZoneInfo Art = TimeZoneInfo.FindSystemTimeZoneById("America/Argentina/Buenos_Aires");
 
     public VideoCampaignService(ApplicationDbContext db, IEvolutionClient evo, PersonHandoffService handoff,
-        IPhoneNormalizer phones, ILogger<VideoCampaignService> log)
+        IPhoneNormalizer phones, IEmailSender email, ILogger<VideoCampaignService> log)
     {
-        _db = db; _evo = evo; _handoff = handoff; _phones = phones; _log = log;
+        _db = db; _evo = evo; _handoff = handoff; _phones = phones; _email = email; _log = log;
     }
 
     // ── Audiencia ──────────────────────────────────────────────────────────
@@ -102,6 +103,7 @@ public class VideoCampaignService
         ["formulario"] = "Dejaron sus datos en un formulario de Meta y nunca contestaron",
         ["registrados"] = "Se registraron en la app y nunca contestaron",
         [TrialSegment] = "Probaron la app y no pagan (prueba vencida, plan Gratis o ex clientes)",
+        [TrialMailSegment] = "Probaron la app, no pagan y no tienen WhatsApp: por mail",
     };
 
     /// <summary>
@@ -112,6 +114,7 @@ public class VideoCampaignService
     public async Task<List<AudienceItem>> AudienceAsync(string productKey, int minIdleDays, string segment, string instanceName, CancellationToken ct)
     {
         if (segment == TrialSegment) return await TrialAudienceAsync(productKey, minIdleDays, instanceName, ct);
+        if (segment == TrialMailSegment) return await TrialMailAudienceAsync(productKey, ct);
         var idleCut = DateTimeOffset.UtcNow.AddDays(-minIdleDays);
         var dead = new[] { LeadStatus.Closed, LeadStatus.Lost, LeadStatus.Blocked, LeadStatus.NoWhatsApp };
         var q =
@@ -377,6 +380,151 @@ public class VideoCampaignService
             .OrderByDescending(t => t.LeadId == lead.Id)
             .FirstOrDefaultAsync(ct);
 
+
+    // ── Grupo "prueba-mail": los mismos, sin WhatsApp, por mail ─────────────────────
+
+    /// <summary>
+    /// Las cuentas que no pagan y a las que no se les puede escribir por WhatsApp: sin teléfono, con un número que no
+    /// tiene WhatsApp o al que la campaña de WhatsApp no le pudo mandar. Les llega el mismo mensaje por mail (Eric
+    /// 21/12/2026: "si no tienen whatsapp mandales mail").
+    /// </summary>
+    public const string TrialMailSegment = "prueba-mail";
+
+    private static bool IsRealEmail(string? e) =>
+        !string.IsNullOrWhiteSpace(e) && e.Contains('@') && !e.Contains("@registro.") && !e.EndsWith(".local", StringComparison.OrdinalIgnoreCase);
+
+    private sealed record TrialMailRow(AppTenant Tenant, string Email, Lead? Lead, Guid LeadId);
+
+    private async Task<List<TrialMailRow>> TrialMailRowsAsync(string productKey, CancellationToken ct)
+    {
+        var tenants = await _db.AppTenants.AsNoTracking()
+            .Where(t => t.ProductKey == productKey && NotPayingStatuses.Contains(t.Status) && t.Email != null)
+            .ToListAsync(ct);
+        tenants = tenants.Where(t => IsRealEmail(t.Email)).ToList();
+        if (tenants.Count == 0) return new();
+
+        var linkedIds = tenants.Where(t => t.LeadId != null).Select(t => t.LeadId!.Value).ToList();
+        var externalIds = tenants.Select(t => t.ExternalId).ToList();
+        var phones = tenants.Select(TenantPhone).OfType<string>().Distinct().ToList();
+        var leads = await _db.Leads.AsNoTracking()
+            .Where(l => l.ProductKey == productKey && (linkedIds.Contains(l.Id)
+                || (l.Source == LeadSource.ProductReengage && l.ExternalId != null && externalIds.Contains(l.ExternalId))
+                || (l.WhatsappPhone != null && phones.Contains(l.WhatsappPhone))))
+            .ToListAsync(ct);
+        var leadIds = leads.Select(l => l.Id).ToList();
+        // A quien la campaña de WhatsApp no le pudo mandar (el número no tiene WhatsApp o no lo aceptó) le va el mail.
+        var failedWa = (await _db.VideoCampaignRecipients.AsNoTracking()
+            .Where(r => leadIds.Contains(r.LeadId) && r.Status == VideoCampaignRecipientStatus.Failed
+                && r.Campaign!.Channel == VideoCampaign.WhatsAppChannel)
+            .Select(r => r.LeadId).ToListAsync(ct)).ToHashSet();
+        var byId = leads.ToDictionary(l => l.Id);
+        var byExternal = leads.Where(l => l.Source == LeadSource.ProductReengage && l.ExternalId != null)
+            .GroupBy(l => l.ExternalId!).ToDictionary(g => g.Key, g => g.First());
+        var byPhone = leads.Where(l => !string.IsNullOrEmpty(l.WhatsappPhone))
+            .GroupBy(l => l.WhatsappPhone!).ToDictionary(g => g.Key, g => g.OrderBy(l => l.CreatedAt).First());
+
+        var rows = new List<TrialMailRow>();
+        foreach (var t in tenants)
+        {
+            var tenantPhone = TenantPhone(t);
+            Lead? lead = null;
+            if (t.LeadId is { } lid) byId.TryGetValue(lid, out lead);
+            if (lead is null) byExternal.TryGetValue(t.ExternalId, out lead);
+            if (lead is null && tenantPhone is not null) byPhone.TryGetValue(tenantPhone, out lead);
+            var phone = !string.IsNullOrWhiteSpace(lead?.WhatsappPhone) ? lead!.WhatsappPhone : tenantPhone;
+            var noWhatsApp = phone is null || lead?.Status == LeadStatus.NoWhatsApp || (lead is not null && failedWa.Contains(lead.Id));
+            if (!noWhatsApp) continue;
+            rows.Add(new TrialMailRow(t, t.Email!.Trim().ToLowerInvariant(), lead, lead?.Id ?? TrialLeadId(productKey, t.ExternalId)));
+        }
+        return rows.GroupBy(r => r.Email)
+            .Select(g => g.OrderByDescending(r => r.Lead is not null).ThenByDescending(r => r.Tenant.CreatedAt).First())
+            .ToList();
+    }
+
+    private async Task<List<AudienceItem>> TrialMailAudienceAsync(string productKey, CancellationToken ct)
+    {
+        var rows = await TrialMailRowsAsync(productKey, ct);
+        if (rows.Count == 0) return new();
+        var payingEmails = (await _db.AppTenants.AsNoTracking()
+                .Where(t => t.ProductKey == productKey && PayingStatuses.Contains(t.Status) && t.Email != null)
+                .Select(t => t.Email!).ToListAsync(ct))
+            .Select(e => e.Trim().ToLowerInvariant()).ToHashSet();
+        var leadIds = rows.Where(r => r.Lead is not null).Select(r => r.Lead!.Id).ToList();
+        var mailed = (await _db.VideoCampaignRecipients.AsNoTracking()
+            .Where(r => leadIds.Contains(r.LeadId) && r.Campaign!.Channel == VideoCampaign.EmailChannel)
+            .Select(r => r.LeadId).ToListAsync(ct)).ToHashSet();
+        var items = new List<AudienceItem>();
+        foreach (var r in rows)
+        {
+            var t = r.Tenant;
+            if (r.Lead is { } l && (l.Status is LeadStatus.Lost or LeadStatus.Blocked || mailed.Contains(l.Id) || l.Tags.Contains("sandbox"))) continue;
+            string? why = payingEmails.Contains(r.Email) ? "tiene otra cuenta que paga"
+                : r.Lead?.Tags.Contains(Outbound.OutboundService.RejectedTag) == true ? "ya dijo que no" : null;
+            var context = $"{TrialStatusLabel(t.Status)} · alta {t.CreatedAt?.ToString("dd/MM/yy") ?? "?"} · "
+                          + (r.Lead?.Status == LeadStatus.NoWhatsApp ? "su numero no tiene whatsapp" : r.Lead is null && TenantPhone(t) is null ? "sin telefono" : "whatsapp no salio");
+            items.Add(new AudienceItem(r.LeadId, t.Name ?? t.ContactName ?? "(sin nombre)", r.Email, "AppTenant", context,
+                t.CreatedAt, 0, why is null, why, "bajo", "por mail, no usa la linea", GreetName: t.ContactName ?? ""));
+        }
+        return items.OrderBy(i => i.Suggested ? 0 : 1).ThenByDescending(i => i.LastActivity).ToList();
+    }
+
+    /// <summary>
+    /// Al guardar una campaña por mail: crea el contacto (sin teléfono) de las cuentas que no tenían uno, igual que
+    /// <see cref="EnsureTrialLeadsAsync"/>, y devuelve a qué mail va cada lead elegido.
+    /// </summary>
+    public async Task<Dictionary<Guid, string>> EnsureTrialMailLeadsAsync(string productKey, IReadOnlyCollection<Guid> leadIds, CancellationToken ct)
+    {
+        var wanted = leadIds.ToHashSet();
+        var rows = (await TrialMailRowsAsync(productKey, ct)).Where(r => wanted.Contains(r.LeadId)).ToList();
+        var existing = (await _db.Leads.Where(l => wanted.Contains(l.Id)).Select(l => l.Id).ToListAsync(ct)).ToHashSet();
+        var now = DateTimeOffset.UtcNow;
+        var created = 0;
+        foreach (var r in rows.Where(r => !existing.Contains(r.LeadId)))
+        {
+            var t = r.Tenant;
+            _db.Leads.Add(new Lead
+            {
+                Id = r.LeadId,
+                ProductKey = productKey,
+                Source = LeadSource.ProductReengage,
+                ExternalId = t.ExternalId,
+                Name = Cut((t.Name ?? t.ContactName ?? "Cuenta sin nombre").Trim(), 256),
+                Country = string.IsNullOrWhiteSpace(t.Country) ? "AR" : t.Country!,
+                RawPhone = t.ContactPhone,
+                Status = LeadStatus.Sent,
+                BotMutedAt = now,
+                Tags = new List<string> { TrialTag },
+                Notes = $"Cuenta {t.ExternalId} de la app ({TrialStatusLabel(t.Status)}), sin WhatsApp. Creado para la campaña por mail.",
+                CreatedAt = t.CreatedAt ?? now,
+                UpdatedAt = now,
+            });
+            created++;
+        }
+        if (created > 0) await _db.SaveChangesAsync(ct);
+        _log.LogInformation("Campaña por mail {Product}: {Created} contactos creados", productKey, created);
+        return rows.ToDictionary(r => r.LeadId, r => r.Email);
+    }
+
+    /// <summary>Burbujas del mensaje → mail en HTML simple, con la forma de darse de baja.</summary>
+    public static string EmailHtml(IEnumerable<string> paragraphs) =>
+        "<div style=\"font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#222\">"
+        + string.Concat(paragraphs.Select(p => $"<p style=\"margin:0 0 14px\">{System.Net.WebUtility.HtmlEncode(p)}</p>"))
+        + "<p style=\"margin:24px 0 0;font-size:12px;color:#888\">Si no queres recibir mas mails, responde BAJA.</p></div>";
+
+    private async Task<string> EmailFromNameAsync(string productKey, CancellationToken ct)
+    {
+        var app = await _db.Products.AsNoTracking().Where(p => p.ProductKey == productKey).Select(p => p.DisplayName).FirstOrDefaultAsync(ct) ?? productKey;
+        var person = await Outbound.OutboundService.HandoffFirstNameAsync(_db, productKey, ct);
+        return string.IsNullOrWhiteSpace(person) ? app : $"{char.ToUpperInvariant(person[0])}{person[1..]} de {app}";
+    }
+
+    private async Task<bool> SendEmailAsync(VideoCampaign c, string to, string? greetName, Random rnd, CancellationToken ct)
+    {
+        var paragraphs = Bubbles(Render(c.MessageBefore, greetName, rnd)).Concat(Bubbles(Render(c.MessageAfter, greetName, rnd))).ToList();
+        var subject = Render(string.IsNullOrWhiteSpace(c.EmailSubject) ? "{nombre}" : c.EmailSubject!, greetName, rnd);
+        return await _email.SendAsync(to, subject, EmailHtml(paragraphs), await EmailFromNameAsync(c.ProductKey, ct), ct);
+    }
+
     // ── Envío ──────────────────────────────────────────────────────────────
 
     public static DateTimeOffset ArtNow() => TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, Art);
@@ -472,6 +620,7 @@ public class VideoCampaignService
     /// <summary>Manda la campaña completa a un número (prueba). No crea lead ni registra nada.</summary>
     public async Task<bool> SendTestAsync(VideoCampaign c, string phone, string? sampleName, CancellationToken ct)
     {
+        if (c.Channel == VideoCampaign.EmailChannel) return await SendEmailAsync(c, phone, sampleName, new Random(), ct);
         var asset = c.MediaAssetId is { } mid ? await _db.MediaAssets.AsNoTracking().FirstAsync(m => m.Id == mid, ct) : null;
         var rnd = new Random();
         foreach (var b in Bubbles(Render(c.MessageBefore, sampleName, rnd)))
@@ -510,6 +659,7 @@ public class VideoCampaignService
         // sí, aunque esté en "Closed" (así queda el que abrió la cuenta con el bot).
         var tenant = await TenantOfAsync(lead, ct);
         var tenantNotPaying = tenant is not null && NotPayingStatuses.Contains(tenant.Status);
+        if (c.Channel == VideoCampaign.EmailChannel) return await SendNextEmailAsync(c, rec, lead, tenant, wroteMeanwhile, now, ct);
         string? skip = string.IsNullOrWhiteSpace(lead.WhatsappPhone) ? "sin telefono"
             : tenant is not null && PayingStatuses.Contains(tenant.Status) ? "ya paga la app"
             : lead.Status is LeadStatus.Lost or LeadStatus.Blocked or LeadStatus.NoWhatsApp ? $"estado {lead.Status}"
@@ -588,9 +738,57 @@ public class VideoCampaignService
         return true;
     }
 
+    /// <summary>Un envío de una campaña por mail: mismas reglas de salteo que por WhatsApp, y una nota en el contacto.</summary>
+    private async Task<bool> SendNextEmailAsync(VideoCampaign c, VideoCampaignRecipient rec, Lead lead, AppTenant? tenant,
+        bool wroteMeanwhile, DateTimeOffset now, CancellationToken ct)
+    {
+        var skip = string.IsNullOrWhiteSpace(rec.Email) ? "sin mail"
+            : tenant is not null && PayingStatuses.Contains(tenant.Status) ? "ya paga la app"
+            : lead.Status is LeadStatus.Lost or LeadStatus.Blocked ? $"estado {lead.Status}"
+            : wroteMeanwhile ? "escribio despues de armar la campaña"
+            : null;
+        if (skip is not null)
+        {
+            rec.Status = VideoCampaignRecipientStatus.Skipped;
+            rec.Error = skip;
+            await _db.SaveChangesAsync(ct);
+            return true;
+        }
+        rec.Status = VideoCampaignRecipientStatus.Sent;
+        rec.SentAt = now;
+        c.LastSentAt = now;
+        lead.SentAt ??= now;
+        await _db.SaveChangesAsync(ct);
+        try
+        {
+            if (!await SendEmailAsync(c, rec.Email!, tenant?.ContactName, SeededRandom(lead.Id), ct))
+                throw new InvalidOperationException("el relay de mail no lo acepto");
+            _db.LeadNotes.Add(new LeadNote
+            {
+                Id = Guid.NewGuid(),
+                LeadId = lead.Id,
+                Kind = LeadNoteKind.System,
+                Text = $"Campaña por mail \"{c.Name}\": enviado a {rec.Email}. Si contesta, llega a la casilla que manda los mails.",
+                CreatedAt = now,
+            });
+            lead.UpdatedAt = DateTimeOffset.UtcNow;
+            await _db.SaveChangesAsync(ct);
+            _log.LogInformation("Campaña por mail {Campaign}: enviada a {Lead}", c.Name, lead.Id);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            rec.Status = VideoCampaignRecipientStatus.Failed;
+            rec.Error = Trunc(ex.Message, 500);
+            await _db.SaveChangesAsync(ct);
+            _log.LogWarning(ex, "Campaña por mail {Campaign}: falló el envío a {Lead}", c.Name, lead.Id);
+        }
+        return true;
+    }
+
     /// <summary>Saca de la campaña a los pendientes que hoy dan riesgo alto de ban. Devuelve cuántos.</summary>
     public async Task<int> PruneHighRiskAsync(VideoCampaign c, CancellationToken ct)
     {
+        if (c.Channel == VideoCampaign.EmailChannel) return 0; // el riesgo de ban es de la línea de WhatsApp
         var pending = await _db.VideoCampaignRecipients
             .Where(r => r.CampaignId == c.Id && r.Status == VideoCampaignRecipientStatus.Pending).ToListAsync(ct);
         var risks = await RiskInputsAsync(pending.Select(r => r.LeadId).ToList(), c.InstanceName, ct);
