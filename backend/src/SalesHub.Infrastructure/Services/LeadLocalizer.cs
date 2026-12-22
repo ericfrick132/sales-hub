@@ -10,9 +10,9 @@ using SalesHub.Core.Domain.Entities;
 namespace SalesHub.Infrastructure.Services;
 
 /// <summary>
-/// País del contacto. Primero el prefijo del teléfono (598 Uruguay, 52 México, 56 Chile, 54 Argentina); si el
+/// País del contacto. Primero el prefijo del teléfono (598 Uruguay, 52 México, 56 Chile, 34 España, 54 Argentina); si el
 /// número no se conoce (JID @lid), una mención clara en su primer mensaje ("tengo un gimnasio en Uruguay").
-/// Si el teléfono dice Argentina, manda el teléfono: en Buenos Aires hay calles Uruguay, México y Chile.
+/// Si el teléfono dice Argentina, manda el teléfono: en Buenos Aires hay calles Uruguay, México, Chile y España.
 /// </summary>
 public static class LeadCountry
 {
@@ -24,6 +24,7 @@ public static class LeadCountry
         ["UY"] = new("UY", "Uruguay", true, "America/Montevideo"),
         ["MX"] = new("MX", "México", false, "America/Mexico_City"),
         ["CL"] = new("CL", "Chile", false, "America/Santiago"),
+        ["ES"] = new("ES", "España", false, "Europe/Madrid"),
     };
 
     private const RegexOptions Opt = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
@@ -32,6 +33,7 @@ public static class LeadCountry
         ("UY", new Regex(@"\b(en|de|desde)\s+(uruguay|montevideo|punta del este)\b(?!\s*\d)", Opt)),
         ("MX", new Regex(@"\b(en|de|desde)\s+(m[eé]xico|cdmx|guadalajara|monterrey)\b(?!\s*\d)", Opt)),
         ("CL", new Regex(@"\b(en|de|desde)\s+(chile|santiago de chile|valpara[ií]so|vi[nñ]a del mar)\b(?!\s*\d)", Opt)),
+        ("ES", new Regex(@"\b(en|de|desde)\s+(espa[nñ]a|madrid|barcelona)\b(?!\s*\d)", Opt)),
     };
 
     /// <summary>País por el teléfono (null si no hay número o el prefijo no se conoce).</summary>
@@ -69,7 +71,7 @@ public static class LeadCountry
 
 /// <summary>
 /// Adapta lo que manda el bot a un contacto de otro país: precios de GymHero en su moneda (de la API pública
-/// de GymHero, la misma de las páginas /uy, /mx y /cl), "tú" en vez de vos para México y Chile, y "hora de
+/// de GymHero, la misma de las páginas /uy, /mx, /cl y /es), "tú" en vez de vos para México, Chile y España, y "hora de
 /// Argentina" en los horarios si su huso es otro. Para Argentina no cambia nada.
 /// </summary>
 public sealed class LeadLocalizer
@@ -87,17 +89,19 @@ public sealed class LeadLocalizer
 
     private sealed record Plan(string Code, decimal Monthly, string Currency, decimal? WhatsAppAddon);
 
-    // Respaldo si la API de GymHero no contesta (precios publicados al 15/12/2026).
+    // Respaldo si la API de GymHero no contesta (precios publicados al 22/12/2026).
     private static readonly Dictionary<string, Plan[]> Fallback = new()
     {
         ["AR"] = new Plan[] { new("starter", 50000, "ARS", 10000), new("coaching-pro", 69000, "ARS", 10000), new("multi-sede", 99000, "ARS", 10000),
                               new("whatsapp-cap", 8000, "ARS", null), new("whatsapp-ilimitado", 18000, "ARS", null) },
         ["UY"] = new Plan[] { new("starter", 35, "USD", 8), new("coaching-pro", 59, "USD", 8), new("multi-sede", 79, "USD", 8),
                               new("whatsapp-cap", 7, "USD", null), new("whatsapp-ilimitado", 14, "USD", null) },
-        ["CL"] = new Plan[] { new("starter", 35, "USD", 8), new("coaching-pro", 59, "USD", 8), new("multi-sede", 79, "USD", 8),
+        ["CL"] = new Plan[] { new("starter", 29999, "CLP", 7400), new("coaching-pro", 59, "USD", 8), new("multi-sede", 79, "USD", 8),
                               new("whatsapp-cap", 7, "USD", null), new("whatsapp-ilimitado", 14, "USD", null) },
-        ["MX"] = new Plan[] { new("starter", 690, "MXN", 140), new("coaching-pro", 990, "MXN", 140), new("multi-sede", 1390, "MXN", 140),
+        ["MX"] = new Plan[] { new("starter", 599, "MXN", 140), new("coaching-pro", 990, "MXN", 140), new("multi-sede", 1390, "MXN", 140),
                               new("whatsapp-cap", 110, "MXN", null), new("whatsapp-ilimitado", 250, "MXN", null) },
+        ["ES"] = new Plan[] { new("starter", 29, "EUR", 8), new("coaching-pro", 49, "EUR", 8), new("multi-sede", 79, "EUR", 8),
+                              new("whatsapp-cap", 6, "EUR", null), new("whatsapp-ilimitado", 13, "EUR", null) },
     };
 
     public static bool IsForeign(Lead lead, out LeadCountry.Info info)
@@ -196,6 +200,7 @@ public sealed class LeadLocalizer
     {
         "USD" => "USD " + value.ToString("0.##", CultureInfo.InvariantCulture),
         "MXN" => "$" + value.ToString("#,0.##", CultureInfo.GetCultureInfo("en-US")) + " MXN",
+        "EUR" => value.ToString("#,0.##", CultureInfo.GetCultureInfo("es-AR")) + " €",
         "ARS" => "$" + value.ToString("#,0", CultureInfo.GetCultureInfo("es-AR")),
         var c => c + " " + value.ToString("#,0.##", CultureInfo.GetCultureInfo("es-AR")),
     };
@@ -229,7 +234,7 @@ public sealed class LeadLocalizer
 }
 
 /// <summary>
-/// Pasa el voseo del bot a tú para México y Chile. Solo cambia lo que se escribe distinto: los verbos regulares
+/// Pasa el voseo del bot a tú para México, Chile y España. Solo cambia lo que se escribe distinto: los verbos regulares
 /// sin tilde ("usas", "cobras", "avisame") ya son iguales en las dos formas.
 /// </summary>
 public static class Tuteo
