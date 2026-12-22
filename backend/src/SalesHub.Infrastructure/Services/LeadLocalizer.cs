@@ -94,7 +94,7 @@ public sealed class LeadLocalizer
     {
         ["AR"] = new Plan[] { new("starter", 50000, "ARS", 10000), new("coaching-pro", 69000, "ARS", 10000), new("multi-sede", 99000, "ARS", 10000),
                               new("whatsapp-cap", 8000, "ARS", null), new("whatsapp-ilimitado", 18000, "ARS", null) },
-        ["UY"] = new Plan[] { new("starter", 35, "USD", 8), new("coaching-pro", 59, "USD", 8), new("multi-sede", 79, "USD", 8),
+        ["UY"] = new Plan[] { new("starter", 29, "USD", 8), new("coaching-pro", 59, "USD", 8), new("multi-sede", 79, "USD", 8),
                               new("whatsapp-cap", 7, "USD", null), new("whatsapp-ilimitado", 14, "USD", null) },
         ["CL"] = new Plan[] { new("starter", 29999, "CLP", 7400), new("coaching-pro", 59, "USD", 8), new("multi-sede", 79, "USD", 8),
                               new("whatsapp-cap", 7, "USD", null), new("whatsapp-ilimitado", 14, "USD", null) },
