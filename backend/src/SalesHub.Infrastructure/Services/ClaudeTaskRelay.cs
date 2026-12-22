@@ -47,6 +47,9 @@ public class ClaudeTaskRelay
     // Dedup de webhooks reentregados (como en AudioTranscriptionRelay).
     private static readonly ConcurrentDictionary<string, DateTimeOffset> Recent = new();
 
+    // LID → teléfono, ya resueltos (ver ResolveLidAsync).
+    private static readonly ConcurrentDictionary<string, string> LidPhones = new();
+
     private readonly ApplicationDbContext _db;
     private readonly IEvolutionClient _evo;
     private readonly GroqWhisperClient _whisper;
@@ -65,7 +68,7 @@ public class ClaudeTaskRelay
     {
         // Solo la línea privada; adentro, solo el self-chat.
         if (!string.Equals(incoming.InstanceName, ClaudeTaskService.LineName, StringComparison.Ordinal)) return false;
-        if (!incoming.FromMe || incoming.FromSync || !IsSelfChat(incoming)) return false;
+        if (!incoming.FromMe || incoming.FromSync || !await IsSelfChatAsync(incoming, ct)) return false;
         var msg = Parse(incoming.RawJson);
         // Audio reenviado = solo transcripción (abajo); una captura reenviada sí sirve como imagen de la tarea.
         if (msg is null || (msg.Forwarded && !msg.Image && !msg.Voice)) return false;
@@ -179,11 +182,48 @@ public class ClaudeTaskRelay
         return null;
     }
 
-    private static bool IsSelfChat(ConversationService.IncomingMessage incoming)
+    private async Task<bool> IsSelfChatAsync(ConversationService.IncomingMessage incoming, CancellationToken ct)
     {
         var owner = Digits(incoming.SenderJid);
-        var chat = Digits(incoming.FromJid);
+        // FromPhone no sirve acá: si el mensaje no trae el número, el parser pone el del dueño de la línea y un
+        // audio mandado a otra persona pasaría por self-chat.
+        var chat = incoming.FromJid.EndsWith("@lid", StringComparison.Ordinal)
+            ? Digits(await ResolveLidAsync(incoming, ct))
+            : Digits(incoming.FromJid);
         return owner.Length >= 8 && chat.Length >= 8 && owner[^8..] == chat[^8..];
+    }
+
+    /// <summary>
+    /// Teléfono de un chat que llegó solo con el LID (key sin remoteJidAlt; desde el 21/12/2026 pasa con audios
+    /// del self-chat y se descartaban sin aviso). Sale de los mensajes anteriores de ese mismo chat que sí lo
+    /// traen. Null si no se puede saber: ese chat no se toca.
+    /// </summary>
+    private async Task<string?> ResolveLidAsync(ConversationService.IncomingMessage incoming, CancellationToken ct)
+    {
+        var lid = incoming.FromJid;
+        if (LidPhones.TryGetValue(lid, out var known)) return known;
+        try
+        {
+            for (var page = 1; page <= 5; page++)
+            {
+                var result = await _evo.FindMessagesAsync(incoming.InstanceName, lid, page, 100, ct);
+                foreach (var record in result.Records)
+                {
+                    if (record.ValueKind != JsonValueKind.Object
+                        || !record.TryGetProperty("key", out var key) || key.ValueKind != JsonValueKind.Object) continue;
+                    if (Str(key, "remoteJid") != lid || Str(key, "remoteJidAlt") is not { Length: > 0 } phone) continue;
+                    return LidPhones[lid] = phone;
+                }
+                if (page >= result.Pages) break;
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _log.LogWarning(ex, "ClaudeTask: no se pudo consultar el historial para resolver un LID");
+            return null;
+        }
+        _log.LogWarning("ClaudeTask: mensaje descartado, no se pudo resolver el número de un LID");
+        return null;
     }
 
     /// <summary>
