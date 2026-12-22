@@ -25,10 +25,10 @@ public partial class OnboardingService
     // ── Pasos del guion closer (≤ CloserStepMax, no chocan con los del guion viejo) ───────────────
     public const int CloserCobro = -100;      // preguntamos cómo lleva las cuotas
     public const int CloserComplica = -101;   // qué le complica (excel/papel)
-    public const int CloserLista = -102;      // tendrás la lista de alumnos?
+    public const int CloserLista = -102;      // tendrás la lista de alumnos? (ya no se pregunta: solo chats viejos)
     public const int CloserSistema = -103;    // qué te llevó a mirar otras opciones (otro sistema)
     public const int CloserAbre = -104;       // para cuándo abrís
-    public const int CloserAlumnos = -105;    // cuántos alumnos + clases/pase libre/ambas
+    public const int CloserAlumnos = -105;    // cuántos alumnos (si cuenta clases/pase libre, se toma)
     public const int CloserSedes = -106;      // una sede o más
     public const int CloserLlamada = -107;    // ofrecimos la llamada (ahora o en un rato / mañana a la mañana o a la tarde)
     public const int CloserHora = -108;       // ofrecimos dos horarios
@@ -195,12 +195,15 @@ public partial class OnboardingService
     private const string TDebe = "claro. usando gymhero, el que se atraso te aparece marcado y no tenes que buscarlo en la planilla";
     private const string TCobrar = "claro. usando gymhero le mandas el link de mercado pago y cuando paga se marca como pago automaticamente, sin que tengas que anotarlo a mano";
     private const string TCobrarY = "y le mandas el link de mercado pago y cuando paga se marca como pago automaticamente, sin que tengas que anotarlo a mano";
+    // Dicho, no preguntado: "tendras la lista?" era una pregunta más y no calificaba al lead (22/12/2026).
+    private const string TListaDicha = "la lista de alumnos te la subimos nosotros, sin costo";
+    // Las dos de abajo quedan solo para los chats que ya estaban en el paso CloserLista.
     private const string TListaExcel = "tendras la lista de alumnos en excel? te la subimos nosotros al sistema sin costo";
     private const string TListaPapel = "tendras la lista de alumnos en papel? le sacas una foto y te la subimos nosotros al sistema sin costo";
     private const string TSistema = "ah, y que te llevo a mirar otras opciones?";
     private const string TAbre = "ah buenisimo, para cuando abris?";
     private const string TAbre2 = "te escribo unos dias antes y te lo dejamos armado, asi el dia que abris ya lo tenes andando";
-    private const string TAlumnos = "cuantos alumnos tenes mas o menos? y van a clases con horario, pase libre o ambas?";
+    private const string TAlumnos = "cuantos alumnos tenes mas o menos?";
     private const string TAlumnosRe = "y alumnos mas o menos cuantos tenes?";
     private const string TAlumnosSolo = "y alumnos mas o menos cuantos?";
     private const string TClases1 = "en ese caso cada alumno reserva su lugar desde el celu y vos ves cuantos van a cada clase, con cupo maximo de alumnos";
@@ -405,13 +408,14 @@ public partial class OnboardingService
             {
                 var debe = DebeRx.IsMatch(n); var cobrar = CobrarRx.IsMatch(n);
                 if (DosRx.IsMatch(n)) debe = cobrar = true;
-                var lista = s.Cobro == "excel" ? TListaExcel : TListaPapel;
-                if (debe && cobrar) { parts.Add(TDebe); parts.Add(TCobrarY); parts.Add(lista); ob.Step = CloserLista; }
-                else if (debe) { parts.Add(TDebe); parts.Add(lista); ob.Step = CloserLista; }
-                else if (cobrar) { parts.Add(TCobrar); parts.Add(lista); ob.Step = CloserLista; }
-                else if (AvisosRx.IsMatch(n)) { parts.Add(TAvisos); parts.Add(lista); ob.Step = CloserLista; }
-                else if (NadaRx.IsMatch(n)) { parts.Add("bien ahi"); parts.Add(TAlumnos); ob.Step = CloserAlumnos; }
-                else { ob.Step = CloserLista; await _db.SaveChangesAsync(ct); return Done(pending: lista, offScript: true); }
+                ob.Step = CloserAlumnos;
+                if (debe && cobrar) { parts.Add(TDebe); parts.Add(TCobrarY); }
+                else if (debe) parts.Add(TDebe);
+                else if (cobrar) parts.Add(TCobrar);
+                else if (AvisosRx.IsMatch(n)) parts.Add(TAvisos);
+                else if (NadaRx.IsMatch(n)) parts.Add("bien ahi");
+                else { await _db.SaveChangesAsync(ct); return Done(pending: $"{TListaDicha}{NLc}{TAlumnos}", offScript: true); }
+                parts.Add(TListaDicha); parts.Add(TAlumnos);
                 break;
             }
             case CloserLista:
@@ -654,7 +658,7 @@ public partial class OnboardingService
         }
 
         // Fecha de apertura: 5 días antes.
-        if (s.AbreFecha is { } abre && !s.AbreAvisado && now >= abre.AddDays(-5) && ar.Hour is >= 9 and < 21)
+        if (s.AbreFecha is { } abre && !s.AbreAvisado && now >= abre.AddDays(-5) && now < abre.AddDays(1) && ar.Hour is >= 9 and < 21)
         {
             s.AbreAvisado = true; WriteState(ob, s); await _db.SaveChangesAsync(ct);
             return ($"{Hi(ob, "buenas")}! como va? ya estas por abrir? avisame si tenes 10 min y te llamo asi te lo dejamos armado", null);
@@ -671,45 +675,68 @@ public partial class OnboardingService
             var d = arAnchor.Date.AddDays(days).AddHours(hour);
             return new DateTimeOffset(d, BotLearningService.ArTz.GetUtcOffset(d));
         }
-        string? text = null;
-        switch (i)
+        static DateTimeOffset Later(DateTimeOffset a, DateTimeOffset b) => a > b ? a : b;
+
+        // Los que ya se pasaron de hora se saltean SIN mandarlos: un chat atrasado retoma en el que le toca hoy,
+        // no recibe la serie vieja junta. Desde el segundo día, además, 12 h como mínimo desde lo último que salió.
+        var gap = lastOutboundAt.AddHours(12);
+        DateTimeOffset due;
+        while (true)
         {
-            case 0:
-                if (now < lastOutboundAt.AddMinutes(20)) return null;
-                if (now > lastOutboundAt.AddHours(2) || ob.Step is CloserLlamando or CloserAgendada or CloserHora) { ob.FollowUpCount = 1; await _db.SaveChangesAsync(ct); return null; }
-                text = ob.Step switch
-                {
-                    CloserCobro => TCobroRe,
-                    CloserAlumnos or CloserLista => TAlumnosRe,
-                    CloserSedes => "y sedes tenes una sola o mas?",
-                    CloserLlamada => "te llamo ahora o mas tarde?",
-                    CloserComplica => "que te complica mas, saber quien te debe o andar cobrando?",
-                    _ => null,
-                };
-                if (text is null) { ob.FollowUpCount = 1; await _db.SaveChangesAsync(ct); return null; }
-                break;
-            case 1:
-                if (now < lastOutboundAt.AddHours(3)) return null;
-                text = "buenas! avisame si tenes 10 min y te llamo asi te muestro";
-                break;
-            case 2:
-                if (now < At(1, 10) || now < lastOutboundAt.AddHours(12)) return null;
-                text = $"buen dia{Name(ob, " ")}! hoy tengo un rato para cargarte los alumnos, avisame y lo armamos";
-                break;
-            case 3:
-                if (now < anchor.AddDays(3)) return null;
-                text = $"{Hi(ob, "buenas")}, como va? cuando tengas 10 min avisame y te llamo";
-                break;
-            case 4:
-                if (now < At(5, 9) || ar.Hour >= 11) return null; // "hoy tengo un hueco a la mañana": solo de 9 a 11
-                text = "buenas! hoy tengo un hueco a la mañana, si tenes 10 min avisame y te muestro como te quedaria";
-                break;
-            case 5:
-                if (now < anchor.AddDays(8)) return null;
-                text = $"{Hi(ob, "buenas")}! cuando puedas avisame y lo vemos en 10 min asi lo dejas andando";
-                break;
-            default:
-                return null;
+            TimeSpan tolerance;
+            (due, tolerance) = i switch
+            {
+                0 => (lastOutboundAt.AddMinutes(20), TimeSpan.FromMinutes(100)),
+                1 => (lastOutboundAt.AddHours(3), TimeSpan.FromHours(14)), // si cae de noche sale a las 9
+                2 => (Later(At(1, 10), gap), TimeSpan.FromHours(24)),
+                3 => (Later(anchor.AddDays(3), gap), TimeSpan.FromHours(24)),
+                4 => (Later(At(5, 9), gap), TimeSpan.FromHours(24)),
+                5 => (Later(anchor.AddDays(8), gap), TimeSpan.FromHours(24)),
+                _ => (DateTimeOffset.MaxValue, TimeSpan.Zero),
+            };
+            if (now < due || now - due <= tolerance) break;
+            i++;
+        }
+        string? text = null;
+        if (now >= due)
+        {
+            switch (i)
+            {
+                case 0:
+                    text = ob.Step switch
+                    {
+                        CloserCobro => TCobroRe,
+                        CloserAlumnos or CloserLista => TAlumnosRe,
+                        CloserSedes => "y sedes tenes una sola o mas?",
+                        CloserLlamada => "te llamo ahora o mas tarde?",
+                        CloserComplica => "que te complica mas, saber quien te debe o andar cobrando?",
+                        _ => null,
+                    };
+                    if (text is null) i = 1; // en este paso no hay nada para repreguntar
+                    break;
+                case 1:
+                    text = "buenas! avisame si tenes 10 min y te llamo asi te muestro";
+                    break;
+                case 2:
+                    if (ar.Hour < 13) // "buen dia": si se hizo tarde, espera a mañana a la mañana
+                        text = $"buen dia{Name(ob, " ")}! hoy tengo un rato para cargarte los alumnos, avisame y lo armamos";
+                    break;
+                case 3:
+                    text = $"{Hi(ob, "buenas")}, como va? cuando tengas 10 min avisame y te llamo";
+                    break;
+                case 4:
+                    if (ar.Hour < 11) // "hoy tengo un hueco a la mañana": solo de 9 a 11
+                        text = "buenas! hoy tengo un hueco a la mañana, si tenes 10 min avisame y te muestro como te quedaria";
+                    break;
+                case 5:
+                    text = $"{Hi(ob, "buenas")}! cuando puedas avisame y lo vemos en 10 min asi lo dejas andando";
+                    break;
+            }
+        }
+        if (text is null)
+        {
+            if (i != ob.FollowUpCount) { ob.FollowUpCount = i; await _db.SaveChangesAsync(ct); }
+            return null;
         }
         ob.FollowUpCount = i + 1; ob.LastFollowUpAt = now; ob.UpdatedAt = now;
         await _db.SaveChangesAsync(ct);

@@ -1213,8 +1213,10 @@ public class ConversationAgentService
             let lastOut = _db.ConversationMessages.Where(m => m.LeadId == l.Id && m.Direction == MessageDirection.Outbound)
                 .Max(m => (DateTimeOffset?)m.Timestamp)
             where lastOut != null
+            // Los de llamada agendada primero: el recordatorio no puede esperar detrás de un seguimiento.
+            orderby o.Step == OnboardingService.CloserAgendada ? 0 : 1, lastOut descending
             select new { LeadId = l.Id, LastIn = lastIn, LastOut = lastOut }
-        ).Take(BatchSize).ToListAsync(ct);
+        ).ToListAsync(ct); // TODOS: con Take(BatchSize) los que no tenían nada para mandar tapaban a los demás
 
         var done = 0;
         foreach (var r in rows)
@@ -1231,6 +1233,7 @@ public class ConversationAgentService
             await _db.SaveChangesAsync(ct);
             _log.LogInformation("Closer: seguimiento a lead {Lead} (paso {Step}, n {N})", lead.Id, ob.Step, ob.FollowUpCount);
             done++;
+            if (!string.IsNullOrWhiteSpace(x.Text)) break; // un mensaje por vuelta: nunca una tanda junta por la misma línea
         }
         return done;
     }
