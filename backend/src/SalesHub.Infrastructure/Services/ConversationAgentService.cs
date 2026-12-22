@@ -1189,7 +1189,7 @@ public class ConversationAgentService
     }
 
     /// <summary>
-    /// Guion closer de GymHero: seguimientos del lead que se calló (20 min, 3 h, mañana 10 h, 3, 5 y 8 días),
+    /// Guion closer de GymHero: seguimientos del lead que se calló (3 h, mañana 10 h, 3, 5 y 8 días),
     /// recordatorio de la llamada agendada y aviso de la fecha de apertura. A diferencia del guion viejo,
     /// corre aunque Mateo haya tomado el chat (decisión de Eric, 12/11/2026).
     /// </summary>

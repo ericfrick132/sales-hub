@@ -204,7 +204,6 @@ public partial class OnboardingService
     private const string TAbre = "ah buenisimo, para cuando abris?";
     private const string TAbre2 = "te escribo unos dias antes y te lo dejamos armado, asi el dia que abris ya lo tenes andando";
     private const string TAlumnos = "cuantos alumnos tenes mas o menos?";
-    private const string TAlumnosRe = "y alumnos mas o menos cuantos tenes?";
     private const string TAlumnosSolo = "y alumnos mas o menos cuantos?";
     private const string TClases1 = "en ese caso cada alumno reserva su lugar desde el celu y vos ves cuantos van a cada clase, con cupo maximo de alumnos";
     private const string TClases2 = "lo bueno es que cuando llega muestra su QR en la entrada y te aparece en verde si esta al dia o en rojo si debe";
@@ -668,7 +667,9 @@ public partial class OnboardingService
         if (lastInboundAt > lastOutboundAt) return null; // el último es del lead: lo contesta el flujo normal
         if (ar.Hour is < 9 or >= 22) return null;
         var anchor = new[] { lastInboundAt, s.CallAt ?? DateTimeOffset.MinValue }.Max();
-        var i = ob.FollowUpCount;
+        // El 0 era la repregunta de los 20 min: repetía la misma pregunta con otras palabras y parecía mandada dos
+        // veces (Eric, 22/12/2026). El primer seguimiento es el de las 3 h, que no pregunta lo mismo.
+        var i = Math.Max(ob.FollowUpCount, 1);
         var arAnchor = TimeZoneInfo.ConvertTime(anchor, BotLearningService.ArTz);
         DateTimeOffset At(int days, int hour)
         {
@@ -686,7 +687,6 @@ public partial class OnboardingService
             TimeSpan tolerance;
             (due, tolerance) = i switch
             {
-                0 => (lastOutboundAt.AddMinutes(20), TimeSpan.FromMinutes(100)),
                 1 => (lastOutboundAt.AddHours(3), TimeSpan.FromHours(14)), // si cae de noche sale a las 9
                 2 => (Later(At(1, 10), gap), TimeSpan.FromHours(24)),
                 3 => (Later(anchor.AddDays(3), gap), TimeSpan.FromHours(24)),
@@ -702,18 +702,6 @@ public partial class OnboardingService
         {
             switch (i)
             {
-                case 0:
-                    text = ob.Step switch
-                    {
-                        CloserCobro => TCobroRe,
-                        CloserAlumnos or CloserLista => TAlumnosRe,
-                        CloserSedes => "y sedes tenes una sola o mas?",
-                        CloserLlamada => "te llamo ahora o mas tarde?",
-                        CloserComplica => "que te complica mas, saber quien te debe o andar cobrando?",
-                        _ => null,
-                    };
-                    if (text is null) i = 1; // en este paso no hay nada para repreguntar
-                    break;
                 case 1:
                     text = "buenas! avisame si tenes 10 min y te llamo asi te muestro";
                     break;
