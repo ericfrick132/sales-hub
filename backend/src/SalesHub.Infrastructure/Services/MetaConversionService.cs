@@ -32,6 +32,11 @@ public static class MetaFunnel
     public const string DemoScheduled = "demo_scheduled";
     /// <summary>Vino a la demo (Eric, 16/12/2026): lo marca una persona en CRM → Demos o lo deduce <see cref="DemoOutcomeService"/>.</summary>
     public const string DemoAttended = "demo_attended";
+    /// <summary>
+    /// Pagó por primera vez: lo ve <see cref="DemoOutcomeService"/> en la cuenta de la app. GymHero manda su propio
+    /// Purchase, pero si Meta lo rechaza (token vencido) se pierde; este queda en la tabla y se reintenta solo.
+    /// </summary>
+    public const string FirstPaid = "first_paid";
 
     /// <summary>Flag del Centro de control que apaga/prende los avisos (sin fila = MetaCapi:Enabled).</summary>
     public const string FlagKey = "meta-capi";
@@ -39,7 +44,7 @@ public static class MetaFunnel
     /// <summary>Etiqueta que pone PublicDemoBookingController al agendar en la web.</summary>
     public const string WebBookedTag = "agendo-demo-web";
 
-    public static bool IsStage(string? stage) => stage is Qualified or DemoScheduled or DemoAttended;
+    public static bool IsStage(string? stage) => stage is Qualified or DemoScheduled or DemoAttended or FirstPaid;
 
     /// <summary>Pasos del guion closer que solo se alcanzan con el lead ya calificado (la llamada ofrecida en adelante).</summary>
     private static readonly HashSet<int> CloserQualifiedSteps = new()
@@ -109,7 +114,7 @@ public class MetaConversionService
     public const string SourceSystem = "system_generated";
 
     /// <summary>Meta rechaza el pedido entero si el event_time tiene más de 7 días: se deja un margen.</summary>
-    private static readonly TimeSpan MaxEventAge = TimeSpan.FromDays(7) - TimeSpan.FromHours(1);
+    public static readonly TimeSpan MaxEventAge = TimeSpan.FromDays(7) - TimeSpan.FromHours(1);
 
     private readonly ApplicationDbContext _db;
     private readonly IHttpClientFactory _http;
@@ -227,6 +232,15 @@ public class MetaConversionService
             row.Trigger = Clip(string.IsNullOrWhiteSpace(row.Trigger) ? "retry" : row.Trigger + "+retry", 32);
         // La asistencia se marca horas o días después: a Meta le va la hora de la demo, no la de cuando se marcó.
         if (!isTest && stage == MetaFunnel.DemoAttended && lead.DemoScheduledAt is { } demoAt) row.OccurredAt = demoAt;
+        // El primer pago lleva la hora del cobro y lo que paga por mes.
+        AppTenant? paid = null;
+        if (stage == MetaFunnel.FirstPaid)
+        {
+            paid = await _db.AppTenants.AsNoTracking()
+                .Where(t => t.LeadId == leadId && t.FirstPaidAt != null && t.TotalPaid > 0 && t.Status != "deleted")
+                .OrderBy(t => t.FirstPaidAt).FirstOrDefaultAsync(ct);
+            if (!isTest && paid?.FirstPaidAt is { } paidAt) row.OccurredAt = paidAt < now ? paidAt : now;
+        }
         // Una prueba repetida o un reintento no arrastran lo del intento anterior.
         row.FallbackUsed = false; row.FirstHttpStatus = null; row.FirstError = null; row.FbTraceId = null;
 
@@ -247,6 +261,7 @@ public class MetaConversionService
         {
             MetaFunnel.Qualified => _opt.Events.Qualified,
             MetaFunnel.DemoAttended => _opt.Events.DemoAttended,
+            MetaFunnel.FirstPaid => _opt.Events.FirstPaid,
             _ => _opt.Events.DemoScheduled,
         };
         var systemOk = !string.IsNullOrWhiteSpace(names.System)
@@ -265,6 +280,7 @@ public class MetaConversionService
             ? (Source: SourceMessaging, Name: names.Messaging.Trim())
             : (Source: SourceSystem, Name: names.System.Trim());
         var ev = BuildEvent(first.Name, first.Source, eventTime, row.EventId, id, product, isLeadAd);
+        AddValue(ev, paid);
         var a1 = await PostAsync(product.PixelId.Trim(), token, ev, code, ct);
         row.Attempts++;
         Apply(row, first.Source, first.Name, ev, a1);
@@ -276,6 +292,7 @@ public class MetaConversionService
             row.FirstHttpStatus = a1.HttpStatus;
             row.FirstError = a1.Error;
             var ev2 = BuildEvent(names.System.Trim(), SourceSystem, eventTime, row.EventId, id, product, isLeadAd);
+            AddValue(ev2, paid);
             var a2 = await PostAsync(product.PixelId.Trim(), token, ev2, code, ct);
             row.Attempts++;
             Apply(row, SourceSystem, names.System.Trim(), ev2, a2);
@@ -347,6 +364,15 @@ public class MetaConversionService
         if (!messaging && isLeadAd)
             ev["custom_data"] = new Dictionary<string, object?> { ["event_source"] = "crm", ["lead_event_source"] = "sales-hub" };
         return ev;
+    }
+
+    /// <summary>Cuánto paga por mes el cliente nuevo, sin pisar lo que ya tenga custom_data.</summary>
+    private static void AddValue(Dictionary<string, object?> ev, AppTenant? paid)
+    {
+        if (paid is null || paid.MonthlyAmount <= 0) return;
+        if (ev.GetValueOrDefault("custom_data") is not Dictionary<string, object?> data) ev["custom_data"] = data = new();
+        data["value"] = paid.MonthlyAmount;
+        data["currency"] = paid.Currency;
     }
 
     private static string? PhoneOf(Lead lead)

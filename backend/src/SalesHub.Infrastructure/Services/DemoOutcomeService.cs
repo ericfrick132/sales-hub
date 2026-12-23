@@ -14,6 +14,7 @@ namespace SalesHub.Infrastructure.Services;
 ///  2. Deduce cómo terminó cada demo con lo que ya está registrado: quién entró al Meet, si abrió la cuenta, si le
 ///     mandaron la invitación después de la llamada, o si pidió cambiar el horario. Lo que no se puede saber queda sin clasificar para que lo marque una persona
 ///     en CRM → Demos. Lo que marcó una persona no se pisa nunca.
+///  3. Le avisa a Meta el primer pago de los que vinieron de un anuncio.
 /// </summary>
 public class DemoOutcomeService
 {
@@ -50,7 +51,27 @@ public class DemoOutcomeService
     {
         var linked = await LinkTenantsAsync(ct);
         var inferred = await InferAsync(ct);
-        _log.LogInformation("Demos: {Linked} cuentas con su contacto, {Inferred} demos clasificadas solas", linked, inferred);
+        var paid = await QueueFirstPaymentsAsync(ct);
+        _log.LogInformation("Demos: {Linked} cuentas con su contacto, {Inferred} demos clasificadas solas, {Paid} primeros pagos para Meta", linked, inferred, paid);
+    }
+
+    /// <summary>
+    /// Primeros pagos que Meta todavía acepta (menos de 7 días) de contactos que vinieron de un anuncio y que no se
+    /// avisaron. Los clientes de antes quedan afuera, así que prenderlo no manda ventas viejas.
+    /// </summary>
+    public async Task<int> QueueFirstPaymentsAsync(CancellationToken ct)
+    {
+        var since = DateTimeOffset.UtcNow - MetaConversionService.MaxEventAge;
+        var leads = await (
+            from l in _db.Leads.AsNoTracking()
+            where _db.AppTenants.Any(t => t.LeadId == l.Id && t.TotalPaid > 0 && t.Status != "deleted" && t.FirstPaidAt > since)
+                  // Si otra cuenta suya ya pagaba de antes, no es un cliente nuevo.
+                  && !_db.AppTenants.Any(t => t.LeadId == l.Id && t.TotalPaid > 0 && t.FirstPaidAt <= since)
+                  && !_db.MetaConversionEvents.Any(e => e.LeadId == l.Id && e.Stage == MetaFunnel.FirstPaid && !e.IsTest)
+            select l).ToListAsync(ct);
+        var fromAds = leads.Where(MetaFunnel.CameFromAd).ToList();
+        foreach (var l in fromAds) _meta.Enqueue(l.Id, new[] { MetaFunnel.FirstPaid }, "pago");
+        return fromAds.Count;
     }
 
     /// <summary>

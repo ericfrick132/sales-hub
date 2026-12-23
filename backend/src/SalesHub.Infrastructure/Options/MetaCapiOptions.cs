@@ -54,6 +54,12 @@ public class MetaCapiOptions
 
         /// <summary>Vino a la demo. Meta no tiene un evento estándar para eso: va como evento personalizado.</summary>
         public StageNames DemoAttended { get; set; } = new() { Messaging = "", System = "DemoAsistida" };
+
+        /// <summary>
+        /// Primer pago. NO es "Purchase" a propósito: ese ya lo manda GymHero en cada cobro (altas y renovaciones)
+        /// y con el mismo nombre la primera venta contaría doble.
+        /// </summary>
+        public StageNames FirstPaid { get; set; } = new() { Messaging = "", System = "ClienteNuevo" };
     }
 
     public class StageNames

@@ -12,7 +12,7 @@ using SalesHub.Infrastructure.Services;
 namespace SalesHub.Api.Controllers;
 
 /// <summary>
-/// Avisos a la Conversions API de Meta (lead de anuncio calificado / demo agendada, ver <see cref="MetaFunnel"/>):
+/// Avisos a la Conversions API de Meta (calificado, demo agendada, vino a la demo, primer pago; ver <see cref="MetaFunnel"/>):
 /// qué se mandó y qué contestó Meta, una prueba suelta con test_event_code y el reintento de los rechazados.
 /// Sin login con el header X-Bot-Key (la misma clave de la rutina /bot-review), o con sesión de admin.
 /// </summary>
@@ -63,7 +63,8 @@ public class MetaCapiController : ControllerBase
                 switchOn = await _svc.SwitchOnAsync(ct),
                 tokenSource = token is null ? null : tokenSource,
                 globalTestEventCode = !string.IsNullOrWhiteSpace(_opt.TestEventCode),
-                events = new { qualified = _opt.Events.Qualified, demoScheduled = _opt.Events.DemoScheduled },
+                events = new { qualified = _opt.Events.Qualified, demoScheduled = _opt.Events.DemoScheduled,
+                    demoAttended = _opt.Events.DemoAttended, firstPaid = _opt.Events.FirstPaid },
                 products = _opt.Products.Where(p => !string.IsNullOrWhiteSpace(p.Value.PixelId))
                     .Select(p => new { productKey = p.Key, pixelId = p.Value.PixelId, pageId = p.Value.PageId,
                         whatsAppBusinessAccountId = p.Value.WhatsAppBusinessAccountId }),
@@ -86,7 +87,7 @@ public class MetaCapiController : ControllerBase
         if (!Allowed()) return Unauthorized();
         if (string.IsNullOrWhiteSpace(req.TestEventCode)) return BadRequest(new { error = "falta testEventCode (Administrador de eventos → Probar eventos)" });
         var stage = string.IsNullOrWhiteSpace(req.Stage) ? MetaFunnel.Qualified : req.Stage.Trim().ToLowerInvariant();
-        if (!MetaFunnel.IsStage(stage)) return BadRequest(new { error = $"stage tiene que ser {MetaFunnel.Qualified} o {MetaFunnel.DemoScheduled}" });
+        if (!MetaFunnel.IsStage(stage)) return BadRequest(new { error = $"stage tiene que ser {MetaFunnel.Qualified}, {MetaFunnel.DemoScheduled}, {MetaFunnel.DemoAttended} o {MetaFunnel.FirstPaid}" });
         var r = await _svc.SendTestAsync(req.LeadId, stage, req.TestEventCode, ct);
         var name = await _db.Leads.AsNoTracking().Where(l => l.Id == req.LeadId).Select(l => l.Name).FirstOrDefaultAsync(ct);
         return Ok(new { status = r.Status, reason = r.Reason, @event = r.Row is null ? null : ToRow(r.Row, name) });
