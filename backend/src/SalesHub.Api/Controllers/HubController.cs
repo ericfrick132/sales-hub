@@ -482,6 +482,14 @@ public class HubController : ControllerBase
             if (lead.Source is LeadSource.WhatsAppInbound or LeadSource.ProductReengage) lead.Source = LeadSource.WhatsAppAd;
             _log.LogInformation("Hub inbound: lead {Lead} atribuido al anuncio {AdId} (ctwa={Ctwa})", lead.Id, req.AdId, req.CtwaClid != null);
         }
+        // El lead ya tenía ese mismo anuncio (puesto por su texto pre-armado) pero no el identificador del clic: se completa.
+        else if (!string.IsNullOrWhiteSpace(req.CtwaClid) && string.IsNullOrWhiteSpace(lead.CtwaClid)
+            && (string.IsNullOrWhiteSpace(req.AdId) || lead.AdId == req.AdId))
+        {
+            lead.CtwaClid = Trunc(req.CtwaClid, 256);
+            if (string.IsNullOrWhiteSpace(lead.AdSourceUrl)) lead.AdSourceUrl = Trunc(req.AdSourceUrl, 512);
+            _log.LogInformation("Hub inbound: lead {Lead} ya tenía el anuncio {AdId}, se guarda su ctwa_clid", lead.Id, lead.AdId);
+        }
 
         var ts = req.TimestampUnix is long u ? DateTimeOffset.FromUnixTimeSeconds(u) : DateTimeOffset.UtcNow;
         _db.ConversationMessages.Add(new ConversationMessage

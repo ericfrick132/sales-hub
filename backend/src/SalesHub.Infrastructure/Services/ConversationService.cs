@@ -187,14 +187,25 @@ public class ConversationService
             if (!incoming.FromSync && !IsHistory(incoming) && lead.Source != LeadSource.Remarketing)
                 await NotifyMasterNewLeadAsync(lead, incoming, ct);
         }
-        // Atribución del anuncio: si el mensaje trae externalAdReply y el lead no lo tenía, se guarda.
-        if (incoming.Ad is not null && string.IsNullOrWhiteSpace(lead.AdId))
+        // Atribución del anuncio: si el mensaje trae externalAdReply y el lead no tenía anuncio, se guarda.
+        // El identificador del clic (ctwa_clid) va aparte: al lead de anuncio ya se le pone el anuncio por su
+        // texto pre-armado (TryCreateAdLeadAsync) y, atado a "no tenía anuncio", el identificador se perdía.
+        // Se guarda el del mismo anuncio o el del mensaje que creó el lead; el de otro anuncio tocado después, no.
+        if (incoming.Ad is not null)
         {
-            lead.AdId = incoming.Ad.SourceId;
-            lead.AdTitle = Trunc(incoming.Ad.Title ?? incoming.Ad.Body, 256);
-            lead.AdSourceUrl = Trunc(incoming.Ad.SourceUrl, 512);
-            lead.CtwaClid = Trunc(incoming.Ad.CtwaClid, 256);
-            if (lead.Source == LeadSource.WhatsAppInbound) lead.Source = LeadSource.WhatsAppAd;
+            var sameAd = string.IsNullOrWhiteSpace(lead.AdId) || string.IsNullOrWhiteSpace(incoming.Ad.SourceId)
+                || lead.AdId == incoming.Ad.SourceId;
+            if (string.IsNullOrWhiteSpace(lead.AdId))
+            {
+                lead.AdId = incoming.Ad.SourceId;
+                lead.AdTitle = Trunc(incoming.Ad.Title ?? incoming.Ad.Body, 256);
+                if (lead.Source == LeadSource.WhatsAppInbound) lead.Source = LeadSource.WhatsAppAd;
+            }
+            if (sameAd || createdNow)
+            {
+                if (string.IsNullOrWhiteSpace(lead.AdSourceUrl)) lead.AdSourceUrl = Trunc(incoming.Ad.SourceUrl, 512);
+                if (string.IsNullOrWhiteSpace(lead.CtwaClid)) lead.CtwaClid = Trunc(incoming.Ad.CtwaClid, 256);
+            }
         }
         // Ventana de respuesta (24 h desde el último inbound) + reabrir si estaba cerrada.
         if (!incoming.FromSync || lead.LastInboundAt is null || lead.LastInboundAt < incoming.Timestamp)
