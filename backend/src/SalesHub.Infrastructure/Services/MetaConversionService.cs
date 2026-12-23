@@ -33,6 +33,11 @@ public static class MetaFunnel
     /// <summary>Vino a la demo (Eric, 16/12/2026): lo marca una persona en CRM → Demos o lo deduce <see cref="DemoOutcomeService"/>.</summary>
     public const string DemoAttended = "demo_attended";
     /// <summary>
+    /// Abrió la cuenta gratis o la prueba (Eric, 23/12/2026: el interesado que Meta tiene que conocer es el que hace la
+    /// demo o abre la cuenta, no solo el que paga). Solo las que no se abrieron en la web, que ya las avisa la app.
+    /// </summary>
+    public const string AccountCreated = "account_created";
+    /// <summary>
     /// Pagó por primera vez: lo ve <see cref="DemoOutcomeService"/> en la cuenta de la app. GymHero manda su propio
     /// Purchase, pero si Meta lo rechaza (token vencido) se pierde; este queda en la tabla y se reintenta solo.
     /// </summary>
@@ -44,7 +49,7 @@ public static class MetaFunnel
     /// <summary>Etiqueta que pone PublicDemoBookingController al agendar en la web.</summary>
     public const string WebBookedTag = "agendo-demo-web";
 
-    public static bool IsStage(string? stage) => stage is Qualified or DemoScheduled or DemoAttended or FirstPaid;
+    public static bool IsStage(string? stage) => stage is Qualified or DemoScheduled or DemoAttended or AccountCreated or FirstPaid;
 
     /// <summary>Pasos del guion closer que solo se alcanzan con el lead ya calificado (la llamada ofrecida en adelante).</summary>
     private static readonly HashSet<int> CloserQualifiedSteps = new()
@@ -90,6 +95,17 @@ public static class MetaFunnel
     public static bool CameFromAd(Lead lead) =>
         !string.IsNullOrWhiteSpace(lead.CtwaClid) || !string.IsNullOrWhiteSpace(lead.AdId)
         || lead.Source is LeadSource.WhatsAppAd or LeadSource.MetaLeadAd;
+
+    /// <summary>Pidió la demo en la landing, aunque no se sepa de qué anuncio vino.</summary>
+    public static bool CameFromLanding(Lead lead) =>
+        lead.Source == LeadSource.LandingForm || lead.Tags.Contains("pidio-demo-web") || lead.Tags.Contains(WebBookedTag);
+
+    /// <summary>De quién se avisa: siempre los de un anuncio; la cuenta gratis, también los de la landing.</summary>
+    public static bool Reportable(Lead lead, string stage) =>
+        CameFromAd(lead) || (stage == AccountCreated && CameFromLanding(lead));
+
+    /// <summary>Cuentas que la app no le avisó a Meta: las cargó una persona o el bot. Sin dato no se manda, para no duplicar.</summary>
+    public static readonly string[] UnreportedSignups = { "manual", "bot" };
 
     public static string EventIdFor(Guid leadId, string stage) => $"lead-{leadId:D}-{stage}";
 }
@@ -196,7 +212,7 @@ public class MetaConversionService
         var lead = await _db.Leads.AsNoTracking().FirstOrDefaultAsync(l => l.Id == leadId, ct);
         if (lead is null) return new("skipped", "no existe el lead", null);
         if (lead.Tags.Contains("sandbox")) return new("skipped", "lead de prueba del simulador", null);
-        if (!MetaFunnel.CameFromAd(lead)) return new("skipped", "no vino de un anuncio", null);
+        if (!MetaFunnel.Reportable(lead, stage)) return new("skipped", "no vino de un anuncio", null);
         if (stage == MetaFunnel.DemoScheduled && lead.Tags.Contains(MetaFunnel.WebBookedTag))
             return new("skipped", "agendó en la web: el Schedule ya lo mandan la landing y GymHero", null);
         var product = ProductFor(lead.ProductKey);
@@ -241,6 +257,15 @@ public class MetaConversionService
                 .OrderBy(t => t.FirstPaidAt).FirstOrDefaultAsync(ct);
             if (!isTest && paid?.FirstPaidAt is { } paidAt) row.OccurredAt = paidAt < now ? paidAt : now;
         }
+        // La cuenta gratis lleva la hora del alta.
+        AppTenant? account = null;
+        if (stage == MetaFunnel.AccountCreated)
+        {
+            account = await _db.AppTenants.AsNoTracking()
+                .Where(t => t.LeadId == leadId && t.CreatedAt != null && t.Status != "deleted")
+                .OrderBy(t => t.CreatedAt).FirstOrDefaultAsync(ct);
+            if (!isTest && account?.CreatedAt is { } openedAt) row.OccurredAt = openedAt < now ? openedAt : now;
+        }
         // Una prueba repetida o un reintento no arrastran lo del intento anterior.
         row.FallbackUsed = false; row.FirstHttpStatus = null; row.FirstError = null; row.FbTraceId = null;
 
@@ -250,6 +275,8 @@ public class MetaConversionService
         // ── Con qué se identifica al lead ──
         var email = await _db.LeadOnboardings.AsNoTracking().Where(o => o.LeadId == leadId)
             .Select(o => o.Email).FirstOrDefaultAsync(ct);
+        // El que no dejó el mail en el chat lo tiene en su cuenta (salvo el inventado de las altas sin mail).
+        if (string.IsNullOrWhiteSpace(email) && account?.Email is { } own && !own.EndsWith("gymhero.fitness")) email = own;
         var id = new Identity(
             CtwaClid: string.IsNullOrWhiteSpace(lead.CtwaClid) ? null : lead.CtwaClid.Trim(),
             PhoneHash: NormalizePhone(PhoneOf(lead)) is { } ph ? Sha256(ph) : null,
@@ -261,6 +288,7 @@ public class MetaConversionService
         {
             MetaFunnel.Qualified => _opt.Events.Qualified,
             MetaFunnel.DemoAttended => _opt.Events.DemoAttended,
+            MetaFunnel.AccountCreated => _opt.Events.AccountCreated,
             MetaFunnel.FirstPaid => _opt.Events.FirstPaid,
             _ => _opt.Events.DemoScheduled,
         };

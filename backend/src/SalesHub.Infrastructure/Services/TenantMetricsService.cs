@@ -101,6 +101,7 @@ public class TenantMetricsService
             t.ContactPhone = Trunc(r.ContactPhone?.Trim(), 32);
             t.ContactName = Trunc(r.ContactName?.Trim(), 128);
             t.Country = Trunc(r.Country?.Trim().ToUpperInvariant(), 8);
+            t.SignupVia = Trunc(r.SignupVia?.Trim().ToLowerInvariant(), 16);
             t.LastSeenAt = now;
         }
         // Tenants que la app dejó de reportar (borrados) → no cuentan más.
@@ -153,7 +154,8 @@ public class TenantMetricsService
         string? Id, string? Name, string? Status, string? Plan, decimal MonthlyAmount, string? Currency,
         DateTimeOffset? CreatedAt, DateTimeOffset? FirstPaidAt, DateTimeOffset? CancelledAt, List<PeriodRow>? Periods,
         decimal? TotalPaid, List<string>? Phones, string? Email, string? AdId,
-        string? ContactPhone = null, string? ContactName = null, string? Country = null);
+        string? ContactPhone = null, string? ContactName = null, string? Country = null,
+        string? SignupVia = null);
     /// <summary>Un cobro: qué período cubre y cuánto es por mes (en la moneda del tenant).</summary>
     private record PeriodRow(DateTimeOffset From, DateTimeOffset To, decimal MonthlyAmount);
 }

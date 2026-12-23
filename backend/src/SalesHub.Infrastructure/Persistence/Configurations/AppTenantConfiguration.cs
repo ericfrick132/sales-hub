@@ -22,6 +22,7 @@ public class AppTenantConfiguration : IEntityTypeConfiguration<AppTenant>
         b.Property(x => x.ContactPhone).HasMaxLength(32);
         b.Property(x => x.ContactName).HasMaxLength(128);
         b.Property(x => x.Country).HasMaxLength(8);
+        b.Property(x => x.SignupVia).HasMaxLength(16);
         b.Property(x => x.LeadMatch).HasMaxLength(8);
         b.HasIndex(x => x.LeadId).HasFilter("lead_id IS NOT NULL");
         b.Property(x => x.MonthlyAmount).HasPrecision(14, 2);

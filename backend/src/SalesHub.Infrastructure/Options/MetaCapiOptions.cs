@@ -56,6 +56,12 @@ public class MetaCapiOptions
         public StageNames DemoAttended { get; set; } = new() { Messaging = "", System = "DemoAsistida" };
 
         /// <summary>
+        /// Abrió la cuenta gratis o la prueba. Mismo evento que manda la web de la app en cada alta, así Meta ve una
+        /// sola señal; por eso acá salen solo las cuentas que NO se abrieron en la web.
+        /// </summary>
+        public StageNames AccountCreated { get; set; } = new() { Messaging = "", System = "CompleteRegistration" };
+
+        /// <summary>
         /// Primer pago. NO es "Purchase" a propósito: ese ya lo manda GymHero en cada cobro (altas y renovaciones)
         /// y con el mismo nombre la primera venta contaría doble.
         /// </summary>

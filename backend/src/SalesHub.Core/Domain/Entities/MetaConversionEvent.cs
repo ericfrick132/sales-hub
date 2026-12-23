@@ -2,7 +2,7 @@ namespace SalesHub.Core.Domain.Entities;
 
 /// <summary>
 /// Aviso a Meta (Conversions API) de que un lead de anuncio llegó a una etapa del embudo ("qualified",
-/// "demo_scheduled", "demo_attended", "first_paid"). Una fila por lead + etapa (+ una aparte para la prueba con test_event_code): es lo
+/// "demo_scheduled", "demo_attended", "account_created", "first_paid"). Una fila por lead + etapa (+ una aparte para la prueba con test_event_code): es lo
 /// que garantiza que cada etapa sale una sola vez, y deja ver qué contestó Meta en cada envío.
 /// No guarda el token ni el teléfono o el mail del lead (viajan con hash y no quedan acá).
 /// </summary>
@@ -12,7 +12,7 @@ public class MetaConversionEvent
     public Guid LeadId { get; set; }
     public string ProductKey { get; set; } = string.Empty;
 
-    /// <summary>"qualified", "demo_scheduled", "demo_attended" o "first_paid".</summary>
+    /// <summary>"qualified", "demo_scheduled", "demo_attended", "account_created" o "first_paid".</summary>
     public string Stage { get; set; } = string.Empty;
 
     /// <summary>Envío de prueba (POST /api/meta-capi/test, con test_event_code). No ocupa la fila del envío real.</summary>
@@ -49,7 +49,7 @@ public class MetaConversionEvent
     /// <summary>fbtrace_id de la respuesta de Meta (para rastrear un envío con soporte de Meta).</summary>
     public string? FbTraceId { get; set; }
 
-    /// <summary>De dónde salió el aviso: bot, crm, auto, persona, pago, test, retry.</summary>
+    /// <summary>De dónde salió el aviso: bot, crm, auto, persona, cuenta, pago, test, retry.</summary>
     public string? Trigger { get; set; }
 
     /// <summary>Cuántas veces se le pegó a Meta por esta fila (suma los reintentos).</summary>

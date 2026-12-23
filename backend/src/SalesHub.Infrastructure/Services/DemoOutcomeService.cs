@@ -14,7 +14,7 @@ namespace SalesHub.Infrastructure.Services;
 ///  2. Deduce cómo terminó cada demo con lo que ya está registrado: quién entró al Meet, si abrió la cuenta, si le
 ///     mandaron la invitación después de la llamada, o si pidió cambiar el horario. Lo que no se puede saber queda sin clasificar para que lo marque una persona
 ///     en CRM → Demos. Lo que marcó una persona no se pisa nunca.
-///  3. Le avisa a Meta el primer pago de los que vinieron de un anuncio.
+///  3. Le avisa a Meta quién abrió la cuenta gratis fuera de la web y el primer pago de los que vinieron de un anuncio.
 /// </summary>
 public class DemoOutcomeService
 {
@@ -51,8 +51,35 @@ public class DemoOutcomeService
     {
         var linked = await LinkTenantsAsync(ct);
         var inferred = await InferAsync(ct);
+        var opened = await QueueNewAccountsAsync(ct);
         var paid = await QueueFirstPaymentsAsync(ct);
-        _log.LogInformation("Demos: {Linked} cuentas con su contacto, {Inferred} demos clasificadas solas, {Paid} primeros pagos para Meta", linked, inferred, paid);
+        _log.LogInformation("Demos: {Linked} cuentas con su contacto, {Inferred} demos clasificadas solas, {Opened} cuentas nuevas y {Paid} primeros pagos para Meta",
+            linked, inferred, opened, paid);
+    }
+
+    /// <summary>Las cuentas anteriores a esta fecha se mandaron a mano el 23/12/2026: no se repiten.</summary>
+    private static readonly DateTimeOffset AccountsFrom = new(2026, 12, 23, 0, 0, 0, TimeSpan.FromHours(-3));
+
+    /// <summary>
+    /// Cuentas gratis o de prueba de menos de 7 días, de contactos de un anuncio o de la landing, que la app no le avisó
+    /// a Meta porque no se abrieron en la web (ver <see cref="MetaFunnel.UnreportedSignups"/>). Una por contacto.
+    /// </summary>
+    public async Task<int> QueueNewAccountsAsync(CancellationToken ct)
+    {
+        var since = DateTimeOffset.UtcNow - MetaConversionService.MaxEventAge;
+        if (since < AccountsFrom) since = AccountsFrom.ToUniversalTime();
+        var via = MetaFunnel.UnreportedSignups;
+        var leads = await (
+            from l in _db.Leads.AsNoTracking()
+            where _db.AppTenants.Any(t => t.LeadId == l.Id && t.Status != "deleted" && t.CreatedAt >= since
+                                          && t.SignupVia != null && via.Contains(t.SignupVia))
+                  // Con otra cuenta ya avisada por la web, o de antes, no es un interesado nuevo.
+                  && !_db.AppTenants.Any(t => t.LeadId == l.Id && (t.CreatedAt < since || t.SignupVia == "web"))
+                  && !_db.MetaConversionEvents.Any(e => e.LeadId == l.Id && e.Stage == MetaFunnel.AccountCreated && !e.IsTest)
+            select l).ToListAsync(ct);
+        var report = leads.Where(l => MetaFunnel.Reportable(l, MetaFunnel.AccountCreated)).ToList();
+        foreach (var l in report) _meta.Enqueue(l.Id, new[] { MetaFunnel.AccountCreated }, "cuenta");
+        return report.Count;
     }
 
     /// <summary>

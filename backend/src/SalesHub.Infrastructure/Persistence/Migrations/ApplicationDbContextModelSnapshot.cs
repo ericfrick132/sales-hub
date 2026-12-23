@@ -371,6 +371,11 @@ namespace SalesHub.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("product_key");
 
+                    b.Property<string>("SignupVia")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("signup_via");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(32)

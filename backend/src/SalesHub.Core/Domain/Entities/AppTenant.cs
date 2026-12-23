@@ -52,6 +52,12 @@ public class AppTenant
     /// <summary>Anuncio de Meta que la app guardó en el alta (suele faltar: por eso el cruce con el lead).</summary>
     public string? AdId { get; set; }
 
+    /// <summary>
+    /// Por dónde se abrió la cuenta: "web" | "app" | "bot" | "manual". null = la app no lo reporta. Las de la web ya
+    /// las avisa la app a Meta (CompleteRegistration): por eso hace falta saberlo antes de avisarlas de nuevo.
+    /// </summary>
+    public string? SignupVia { get; set; }
+
     /// <summary>Su contacto en sales-hub (ver <c>TenantLeadLinker</c>): de ahí sale de qué anuncio vino.</summary>
     public Guid? LeadId { get; set; }
     /// <summary>Cómo se lo reconoció: "tel" / "mail".</summary>
