@@ -47,6 +47,21 @@ public class ConversationService
     /// </summary>
     private static readonly Regex InternalNoticeRx = new(@"^(lead nuevo en |copia \(le llego a )|necesita atencion \(", RegexOptions.Compiled);
 
+    /// <summary>Etiqueta del contacto que nació de una apertura del guion mandada a mano (ver TryCreateManualOpenerLeadAsync).</summary>
+    public const string ManualOpenerTag = "apertura-manual";
+    private const string UnknownContactName = "Contacto WhatsApp";
+    // Burbujas de la apertura del guion closer de GymHero, sobre IntentText.Normalize (minúsculas, sin tildes ni signos).
+    // La pregunta es la única que crea el contacto: el saludo y el "soy mateo" sueltos son demasiado genéricos.
+    private static readonly Regex CloserOpenerQuestionRx = new(@"\bcomo llevas las cuotas de los alumnos\b", RegexOptions.Compiled);
+    private static readonly Regex CloserOpenerBubbleRx = new(
+        @"^(soy mateo de gymhero|(hola|buenas|buen dia|buenos dias|buenas tardes|buenas noches) como estas)$", RegexOptions.Compiled);
+    private static bool IsCloserOpenerQuestion(string text) => CloserOpenerQuestionRx.IsMatch(IntentText.Normalize(text));
+    private static bool IsCloserOpenerBubble(string text)
+    {
+        var n = IntentText.Normalize(text);
+        return CloserOpenerQuestionRx.IsMatch(n) || CloserOpenerBubbleRx.IsMatch(n);
+    }
+
     private static readonly Regex AppSystemMsgRx = new(
         @"(tu c[oó]digo para entrar|c[oó]digo para que ingreses|^📊 \*?SESI[OÓ]N|^\*(GymHero|TurnosPro|ArchiCloud|PlayCrew|DashFlow|UniStock|GestorZap)\*\s*—)",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -186,6 +201,14 @@ public class ConversationService
             // momento. No para la carga del historial ni para los prospectos del celular escaneado.
             if (!incoming.FromSync && !IsHistory(incoming) && lead.Source != LeadSource.Remarketing)
                 await NotifyMasterNewLeadAsync(lead, incoming, ct);
+        }
+        // Contacto que nació de una apertura mandada a mano: no teníamos su nombre, lo trae su primer mensaje.
+        if (!createdNow && lead.Name == UnknownContactName && lead.Tags.Contains(ManualOpenerTag)
+            && ExtractPushName(incoming.RawJson) is { } pushName)
+        {
+            lead.Name = pushName;
+            var manualOb = await _db.Set<LeadOnboarding>().FirstOrDefaultAsync(o => o.LeadId == lead.Id, ct);
+            if (manualOb is not null && string.IsNullOrWhiteSpace(manualOb.ContactName)) manualOb.ContactName = pushName;
         }
         // Atribución del anuncio: si el mensaje trae externalAdReply y el lead no tenía anuncio, se guarda.
         // El identificador del clic (ctwa_clid) va aparte: al lead de anuncio ya se le pone el anuncio por su
@@ -371,6 +394,14 @@ public class ConversationService
         // nunca contestaron también es un prospecto (justamente el que quedó colgado). Fuera de
         // esa carga, un chat propio que no es de ningún lead no nos interesa.
         lead ??= await TryCreateProspectLeadAsync(incoming, phone, instance, ct);
+        // Apertura del guion mandada a mano en un chat que el sistema no conocía: se crea el contacto con el
+        // bot prendido para que la respuesta la siga el guion.
+        var openedByHand = false;
+        if (lead is null)
+        {
+            lead = await TryCreateManualOpenerLeadAsync(incoming, phone, text, instance, ct);
+            openedByHand = lead is not null;
+        }
         if (lead is null) return false;
 
         if (text == "-")
@@ -463,6 +494,10 @@ public class ConversationService
         // de sesión, etc.): no son un takeover humano — se registran en el hilo pero NO
         // mutean el bot. Sin esto, cada OTP que la app manda al lead apaga el bot.
         var isAppSystemMsg = AppSystemMsgRx.IsMatch(text);
+        // Burbujas de la apertura mandada a mano a un contacto que nació de ella y todavía no contestó: no es
+        // que una persona tomó el chat, es el arranque que el bot no pudo hacer. Se registran y el bot sigue.
+        var isOpenerKick = !incoming.FromSync && lead.FirstReplyAt is null
+            && lead.Tags.Contains(ManualOpenerTag) && IsCloserOpenerBubble(text);
 
         // Mensaje manual del humano desde el celu: registrar + mutear.
         _db.ConversationMessages.Add(new ConversationMessage
@@ -481,7 +516,7 @@ public class ConversationService
         });
         // El replay del sync solo REGISTRA: un mensaje manual de hace horas no debe
         // mutear el bot ahora (el takeover ya pasó — o no — en vivo).
-        if (!isAppSystemMsg && !incoming.FromSync)
+        if (!isAppSystemMsg && !incoming.FromSync && !isOpenerKick)
         {
             lead.BotMutedAt ??= DateTimeOffset.UtcNow;
             lead.AiSuggestedReply = null;
@@ -491,11 +526,24 @@ public class ConversationService
         // Cuenta como el último toque (lo escribió una persona), así no sale nada por esto.
         if (IsHistory(incoming)) lead.LastNudgeAt = DateTimeOffset.UtcNow;
         lead.UpdatedAt = DateTimeOffset.UtcNow;
-        await _db.SaveChangesAsync(ct);
+        try
+        {
+            await _db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (openedByHand)
+        {
+            // Dos burbujas de la misma apertura procesadas a la vez pueden querer crear el mismo contacto:
+            // gana la primera. Se suelta lo pendiente para no arrastrar el alta fallida al resto del lote.
+            _db.ChangeTracker.Clear();
+            _log.LogWarning(ex, "Apertura a mano: no se pudo crear el contacto de {Phone} en {I} (probable alta simultánea)", phone, incoming.InstanceName);
+            return false;
+        }
         _log.LogInformation(
-            isAppSystemMsg || incoming.FromSync
-                ? "Mensaje propio registrado en lead {Lead} (sin mutear)"
-                : "Takeover: mensaje manual detectado en lead {Lead} → bot muteado", lead.Id);
+            isOpenerKick
+                ? "Apertura a mano registrada en lead {Lead} (bot prendido, guion después de la apertura)"
+                : isAppSystemMsg || incoming.FromSync
+                    ? "Mensaje propio registrado en lead {Lead} (sin mutear)"
+                    : "Takeover: mensaje manual detectado en lead {Lead} → bot muteado", lead.Id);
         return true;
     }
 
@@ -1341,6 +1389,64 @@ public class ConversationService
             UpdatedAt = DateTimeOffset.UtcNow,
         };
         _db.Leads.Add(lead);
+        return lead;
+    }
+
+    /// <summary>
+    /// Apertura del guion closer mandada A MANO ("contame, hoy como llevas las cuotas de los alumnos?") en un
+    /// chat que el sistema no conocía. Pasa cuando el primer mensaje del contacto llega al celular y no a
+    /// Evolution (línea de ventas de GymHero, desde el 21/12/2026): nadie crea el contacto, una persona manda la
+    /// apertura desde el celular y, cuando el contacto contestaba, entraba como orgánico con el bot apagado y
+    /// el chat quedaba entero a mano. Acá se crea el contacto con el bot prendido y el guion parado después
+    /// de la apertura (<see cref="OnboardingService.CloserCobro"/>), así la respuesta la sigue el bot.
+    /// No manda nada. Solo en vivo, solo con la pregunta de apertura, y solo si la línea atiende GymHero con
+    /// el guion closer prendido y una persona a cargo. Origen <see cref="LeadSource.WhatsAppInbound"/>: no se
+    /// sabe de qué anuncio vino y no se inventa; quedan contables por la etiqueta <see cref="ManualOpenerTag"/>.
+    /// </summary>
+    private async Task<Lead?> TryCreateManualOpenerLeadAsync(IncomingMessage incoming, string phone, string text,
+        EvolutionInstance instance, CancellationToken ct)
+    {
+        if (incoming.FromSync || !IsCloserOpenerQuestion(text)) return null;
+        // Chat LID sin teléfono real: los dígitos del LID no son un número.
+        if (incoming.FromJid.EndsWith("@lid", StringComparison.Ordinal) && incoming.FromPhone is null) return null;
+        // El teléfono resuelto es el de la propia línea (último recurso del webhook para un chat LID): no es el contacto.
+        var own = ExtractPhone(incoming.SenderJid);
+        if (own is { Length: >= 8 } && phone.EndsWith(own[^8..], StringComparison.Ordinal)) return null;
+        if (instance.ListenOnly
+            || !LineProductKeys(instance).Contains(OnboardingService.CloserProduct, StringComparer.OrdinalIgnoreCase)) return null;
+        if (!await _db.IsFlagOnAsync("onboarding", false, ct)
+            || !await _db.IsFlagOnAsync(OnboardingService.CloserFlag, false, ct)) return null;
+        var product = await _db.Products.FirstOrDefaultAsync(p => p.Active && p.ProductKey == OnboardingService.CloserProduct, ct);
+        if (product is null) return null;
+        // Persona a cargo de la app (la misma condición con la que el bot atiende un orgánico): sin ella queda como antes.
+        var handoffSeller = await _db.OnboardingConfigs.AsNoTracking()
+            .Where(c => c.ProductKey == product.ProductKey && c.Enabled && c.HandoffSellerId != null
+                && _db.Sellers.Any(s => s.Id == c.HandoffSellerId && s.IsActive))
+            .Select(c => c.HandoffSellerId)
+            .FirstOrDefaultAsync(ct);
+        if (handoffSeller is null) return null;
+
+        var now = DateTimeOffset.UtcNow;
+        var lead = new Lead
+        {
+            Id = Guid.NewGuid(),
+            ProductKey = product.ProductKey,
+            Source = LeadSource.WhatsAppInbound,
+            // El pushName de un mensaje NUESTRO es el nuestro: el nombre real llega con su primera respuesta.
+            Name = Trunc(incoming.ContactName, 120) ?? UnknownContactName,
+            WhatsappPhone = phone,
+            WhatsappValidated = true,
+            SellerId = instance.SellerId ?? handoffSeller,
+            AssignedAt = now,
+            Status = LeadStatus.Sent,   // para el sistema le escribimos nosotros; pasa a Replied cuando conteste
+            Tags = new List<string> { ManualOpenerTag },
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
+        _db.Leads.Add(lead);
+        _db.Add(new LeadOnboarding { LeadId = lead.Id, Step = OnboardingService.CloserCobro });
+        _log.LogInformation("Apertura a mano en chat desconocido: contacto {Lead} creado con el bot prendido, tel={Phone} línea={I}",
+            lead.Id, phone, instance.InstanceName);
         return lead;
     }
 

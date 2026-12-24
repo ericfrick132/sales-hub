@@ -1213,6 +1213,9 @@ public class ConversationAgentService
             let lastOut = _db.ConversationMessages.Where(m => m.LeadId == l.Id && m.Direction == MessageDirection.Outbound)
                 .Max(m => (DateTimeOffset?)m.Timestamp)
             where lastOut != null
+                // Abierto a mano y todavía sin respuesta: no hay mensaje suyo que diga por qué línea escribirle
+                // (SellerLineSender caería a la línea del vendedor, otro número). Sin seguimientos hasta que conteste.
+                && !(lastIn == null && l.Tags.Contains(ConversationService.ManualOpenerTag))
             // Los de llamada agendada primero: el recordatorio no puede esperar detrás de un seguimiento.
             orderby o.Step == OnboardingService.CloserAgendada ? 0 : 1, lastOut descending
             select new { LeadId = l.Id, LastIn = lastIn, LastOut = lastOut }
