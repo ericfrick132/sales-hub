@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using SalesHub.Core.Abstractions;
 using SalesHub.Core.Domain.Entities;
+using SalesHub.Core.Domain.Enums;
 using SalesHub.Infrastructure.Persistence;
 
 namespace SalesHub.Infrastructure.Services;
@@ -183,11 +184,19 @@ public class AudienceLeadService
         // Primero los leads del outbound con Instagram sin leer, los de mejor puntaje primero: de eso depende
         // a quién le escribe la línea outbound ("vi que toman los turnos por whatsapp" verificado en su IG).
         // Solo los traídos para el outbound; nunca se siguen (la cuenta de la extensión es de otra app).
+        // Primero las apps que tienen una línea mandando: del 22 al 30/12/2026 leyó solo EFCloud (sin línea) y la de
+        // GymHero se quedó sin a quién escribirle con 483 esperando. De esas apps también lee los que no trajo el
+        // outbound (la búsqueda diaria de Places no les pone el tag) si el puntaje alcanza para la línea.
+        var sending = await _db.EvolutionInstances
+            .Where(i => i.OutboundCap > 0 && i.OutboundPausedAt == null && !i.ListenOnly
+                     && i.Status == InstanceStatus.Connected && i.ProductKey != null)
+            .Select(i => i.ProductKey!).Distinct().ToListAsync(ct);
         var pending = await Outbound.OutboundService.InstagramPendingQuery(_db)
-            .Where(l => l.Tags.Contains(Outbound.OutboundService.ReservedTag)
+            .Where(l => (l.Tags.Contains(Outbound.OutboundService.ReservedTag)
+                         || (sending.Contains(l.ProductKey) && l.ProspectScore >= 50))
                      && (excludeProducts == null || !excludeProducts.Contains(l.ProductKey))
                      && (onlyProducts == null || onlyProducts.Count == 0 || onlyProducts.Contains(l.ProductKey)))
-            .OrderByDescending(l => l.ProspectScore)
+            .OrderByDescending(l => sending.Contains(l.ProductKey)).ThenByDescending(l => l.ProspectScore)
             .Take(limit + skipSet.Count)
             .Select(l => new { l.Id, l.ProductKey, l.Name, l.City, l.InstagramHandle, l.Website })
             .ToListAsync(ct);
