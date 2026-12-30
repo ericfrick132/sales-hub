@@ -652,7 +652,9 @@ public class OutboundService
         var pending = await _db.OutboundContacts
             .Include(c => c.Lead)
             .Where(c => c.Status == OutboundContact.Sent && c.RepliedAt != null
-                && c.Lead!.LastInboundAt != null && c.Lead!.LastInboundAt >= since
+                && c.Lead!.LastInboundAt != null
+                // Los de la repregunta sin contestar también, para cerrarlos a las 48 h.
+                && (c.Lead!.LastInboundAt >= since || (c.CounterSentAt != null && c.CounterSentAt < since))
                 && !c.Lead!.Tags.Contains(PersonHandoffService.Tag) && !c.Lead!.Tags.Contains(RejectedTag))
             .ToListAsync(ct);
         if (pending.Count == 0) return;
@@ -674,14 +676,44 @@ public class OutboundService
             if (replies.Count == 0 || now - replies[^1].Timestamp < delay) continue; // todavía escribiendo
 
             var followupAt = contact.FollowupSentAt;
-            // Lo que escribió una persona nuestra después de que contestó (nuestro segundo mensaje no cuenta).
+            var counterAt = contact.CounterSentAt;
+            // Lo que escribió una persona nuestra después de que contestó (nuestro segundo mensaje y la repregunta no cuentan).
             var manual = chat.Any(m => m.Direction == MessageDirection.Outbound && m.Timestamp > contact.RepliedAt
-                && !(followupAt is { } fs && Math.Abs((m.Timestamp - fs).TotalSeconds) < 2));
+                && !(followupAt is { } fs && Math.Abs((m.Timestamp - fs).TotalSeconds) < 2)
+                && !(counterAt is { } cs && Math.Abs((m.Timestamp - cs).TotalSeconds) < 2));
             var handoffId = await HandoffSellerAsync(lead.ProductKey, ct);
             lines.TryGetValue(contact.InstanceName, out var line);
             // La línea pudo cambiar de app después de escribirle (tel_motorola pasó de TurnosPro a PlayCrew el 01/12): a un
             // salón no le puede salir la propuesta de canchas. Sin segundo mensaje de SU app, sigue una persona.
             var hasFollowup = line is not null && line.ProductKey == lead.ProductKey && !string.IsNullOrWhiteSpace(line.OutboundFollowupTemplate);
+
+            // Dijo que ya tiene sistema y le salió la repregunta: vale lo que contestó después.
+            if (counterAt is not null)
+            {
+                var answer = replies.Where(r => r.Timestamp > counterAt).Select(r => r.Text).ToList();
+                if (answer.Count == 0 && !manual)
+                {
+                    if (now - counterAt < TimeSpan.FromHours(48)) continue;
+                    Reject(lead, replies.Select(r => r.Text).ToList(), now);
+                }
+                else if (!manual && answer.Any(KeepsOwnSystem) && !answer.Any(t => ShowsInterest(t, afterQuestion: true)))
+                {
+                    Reject(lead, answer, now);
+                }
+                else
+                {
+                    var asked = chat.Where(m => m.Direction == MessageDirection.Outbound && m.Timestamp >= counterAt)
+                        .Select(m => m.Text).FirstOrDefault();
+                    var last = answer.Count > 0 ? answer : replies.Select(r => r.Text).ToList();
+                    await _handoff.HandoffAsync(lead, handoffId, "ya tiene sistema pero contestó la repregunta", last[^1],
+                        $"Le escribimos desde la línea outbound: {contact.Message}\nDijo que ya tiene sistema y le preguntamos: {asked}",
+                        ct, mute: true, quote: Quote(last));
+                }
+                await _db.SaveChangesAsync(ct);
+                continue;
+            }
+
+            var canWrite = line is not null && line.ProductKey == lead.ProductKey && !line.ListenOnly && line.Status == InstanceStatus.Connected;
 
             if (followupAt is null)
             {
@@ -694,6 +726,11 @@ public class OutboundService
                 }
                 else if (said.Any(t => IsNegativeReply(t)) && !said.Any(t => ShowsInterest(t)))
                 {
+                    if (canWrite && CounterQuestionFor(lead, said) is { } question)
+                    {
+                        await SendCounterAsync(line!, contact, lead, question, handoffId, said, ct);
+                        continue;
+                    }
                     Reject(lead, said, now);
                 }
                 else if (hasFollowup && !line!.ListenOnly && line.Status == InstanceStatus.Connected)
@@ -726,6 +763,11 @@ public class OutboundService
             if (after.Count == 0) continue;
             if (!manual && after.Any(t => IsNegativeReply(t, afterQuestion: true)) && !after.Any(t => ShowsInterest(t, afterQuestion: true)))
             {
+                if (canWrite && CounterQuestionFor(lead, after) is { } question)
+                {
+                    await SendCounterAsync(line!, contact, lead, question, handoffId, after, ct);
+                    continue;
+                }
                 Reject(lead, after, now);
             }
             else
@@ -748,9 +790,27 @@ public class OutboundService
         Guid? handoffId, IReadOnlyList<string?> said, CancellationToken ct)
     {
         var sender = await SenderNameAsync(line, ct) ?? "";
-        var text = CopyStyle.Clean(RenderFollowup(lead, product, line, sender));
         var sentAt = DateTimeOffset.UtcNow;
         contact.FollowupSentAt = sentAt;
+        await SendInChatAsync(line, contact, lead, CopyStyle.Clean(RenderFollowup(lead, product, line, sender)), sentAt,
+            "el segundo mensaje", handoffId, said, ct);
+    }
+
+    /// <summary>La repregunta a quien dijo que ya tiene sistema. Queda anotado que usa otro: no se le vuelve a escribir en frío.</summary>
+    private async Task SendCounterAsync(EvolutionInstance line, OutboundContact contact, Lead lead, string question,
+        Guid? handoffId, IReadOnlyList<string?> said, CancellationToken ct)
+    {
+        var sentAt = DateTimeOffset.UtcNow;
+        contact.CounterSentAt = sentAt;
+        if (string.IsNullOrWhiteSpace(lead.BookingPlatform))
+            lead.BookingPlatform = SaidPlatform(string.Join(" / ", said), lead.ProductKey) ?? "otro sistema (lo dijo)";
+        await SendInChatAsync(line, contact, lead, CopyStyle.Clean(question), sentAt, "la repregunta", handoffId, said, ct);
+    }
+
+    /// <summary>Mensaje automático dentro de una charla del outbound: se registra antes de mandarlo y no se reintenta.</summary>
+    private async Task SendInChatAsync(EvolutionInstance line, OutboundContact contact, Lead lead, string text, DateTimeOffset sentAt,
+        string what, Guid? handoffId, IReadOnlyList<string?> said, CancellationToken ct)
+    {
         var msg = new ConversationMessage
         {
             Id = Guid.NewGuid(),
@@ -774,15 +834,15 @@ public class OutboundService
             await _evo.SetPresenceTypingAsync(line.InstanceName, $"{lead.WhatsappPhone}@s.whatsapp.net", typing, ct);
             var ok = await _evo.SendTextAsync(line.InstanceName, lead.WhatsappPhone!, text, ct);
             if (!ok) throw new InvalidOperationException("Evolution rechazó el envío");
-            _log.LogInformation("Outbound {Line}: segundo mensaje a {Lead}", line.InstanceName, lead.Name);
+            _log.LogInformation("Outbound {Line}: {What} a {Lead}", line.InstanceName, what, lead.Name);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // No se reintenta (pudo haber salido): sigue una persona.
-            _log.LogWarning(ex, "Outbound {Line}: falló el segundo mensaje a {Lead}", line.InstanceName, lead.Name);
+            _log.LogWarning(ex, "Outbound {Line}: falló {What} a {Lead}", line.InstanceName, what, lead.Name);
             msg.Status = MessageDeliveryStatus.Failed;
             await _handoff.HandoffAsync(lead, handoffId, "contestó al outbound", said.Count > 0 ? said[^1] : null,
-                $"Le escribimos desde la línea outbound: {contact.Message}\nNo pude mandarle el segundo mensaje: seguí vos.",
+                $"Le escribimos desde la línea outbound: {contact.Message}\nNo pude mandarle {what}: seguí vos.",
                 ct, mute: true, quote: Quote(said));
         }
         await _db.SaveChangesAsync(ct);
@@ -852,6 +912,46 @@ public class OutboundService
         var t = CopyStyle.Clean(text).ToLowerInvariant();
         return InterestRx.IsMatch(t) || (afterQuestion && TellMeRx.IsMatch(t));
     }
+
+    /// <summary>Repreguntas de GymHero a quien dice que ya tiene sistema (textos de Eric, 30/12/2026).</summary>
+    public const string CounterReminders = "pero el tuyo envia recordatorios de cuota por whatsapp?";
+    public const string CounterApp = "y tu sistema tiene app para tus alumnos para iphone y android?";
+
+    /// <summary>
+    /// Qué repreguntarle a quien contestó que ya tiene sistema, o null si no corresponde: otra app, número equivocado,
+    /// dijo que no le interesa o que no le escriban, o ya es cliente nuestro. Mitad y mitad, fijo por lead, para poder
+    /// comparar cuál rinde; al que nombró su app no se le pregunta si tiene app.
+    /// </summary>
+    internal static string? CounterQuestionFor(Lead lead, IReadOnlyList<string?> said)
+    {
+        if (lead.ProductKey != ProspectScorer.GymHero) return null;
+        var texts = said.Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => CopyStyle.Clean(t!).ToLowerInvariant().Trim()).ToList();
+        if (texts.Any(t => WrongNumberRx.IsMatch(t) || LeaveAloneRx.IsMatch(t))) return null;
+        var platforms = texts.Select(t => SaidPlatform(t, lead.ProductKey)).Where(p => p is not null).ToList();
+        if (platforms.Count == 0 || platforms.Any(p => p!.EndsWith(ProspectScorer.OwnClientMark, StringComparison.Ordinal))) return null;
+        if (texts.Any(t => MentionsAppRx.IsMatch(t))) return CounterReminders;
+        return lead.Id.ToByteArray()[0] % 2 == 0 ? CounterReminders : CounterApp;
+    }
+
+    /// <summary>Contestó la repregunta diciendo que su sistema ya lo hace, o que no quiere. Un "no" pelado es que no lo tiene.</summary>
+    internal static bool KeepsOwnSystem(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        var t = CopyStyle.Clean(text).ToLowerInvariant().Trim();
+        if (LeaveAloneRx.IsMatch(t)) return true;
+        if (t.Contains("pero")) return false;
+        return ItDoesRx.IsMatch(t) || IsNegativeReply(t, afterQuestion: true);
+    }
+
+    private static readonly Regex LeaveAloneRx = new(
+        @"no me interesa|no nos interesa|no estoy interesad|no estamos interesad|no necesit|no molest|no (me |nos )?escrib|dar de baja|\bspam\b|bloque",
+        RegexOptions.Compiled);
+
+    private static readonly Regex MentionsAppRx = new(@"\b(app|apps|aplicacion)\b", RegexOptions.Compiled);
+
+    private static readonly Regex ItDoesRx = new(
+        @"^(si+|sisi|sip|sep|claro|obvio|exacto|correcto|tal cual|tambien|todo)\b|\bya (lo |los |la )?(hace|tiene|envia|manda|incluye)\b",
+        RegexOptions.Compiled);
 
     /// <summary>El número (o la cuenta) no es de ese negocio.</summary>
     internal static bool IsWrongNumberReply(string? text)

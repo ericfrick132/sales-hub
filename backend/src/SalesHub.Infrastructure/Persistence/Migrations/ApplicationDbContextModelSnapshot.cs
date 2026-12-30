@@ -4497,6 +4497,10 @@ namespace SalesHub.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<DateTimeOffset?>("CounterSentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("counter_sent_at");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");

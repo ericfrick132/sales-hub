@@ -40,4 +40,10 @@ public class OutboundContact
     /// marca ANTES de mandarlo: nunca sale dos veces. Con segundo mensaje, el pase sale cuando contestan este.
     /// </summary>
     public DateTimeOffset? FollowupSentAt { get; set; }
+
+    /// <summary>
+    /// Cuándo salió la repregunta a quien contestó que ya tiene sistema (Eric 30/12/2026). Se marca ANTES de mandarla:
+    /// sale una sola vez.
+    /// </summary>
+    public DateTimeOffset? CounterSentAt { get; set; }
 }
