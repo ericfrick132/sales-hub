@@ -27,6 +27,7 @@ import Atencion from './Atencion';
 import Entradas from './Entradas';
 import AudioAnalytics from './AudioAnalytics';
 import BusinessTab from './BusinessTab';
+import Visitas from './Visitas';
 
 interface TrendDay {
   date: string; leads: number; byProduct: Record<string, number>; sent: number; replied: number; closed: number;
@@ -163,6 +164,7 @@ export default function DashboardHub() {
           {
             key: 'negocio', label: 'Negocio (MRR)', element: <BusinessTab colorOf={colorOf} nameOf={nameOf} />,
           },
+          { key: 'visitas', label: 'Visitas web', element: <Visitas /> },
           {
             key: 'equipo', label: 'Equipo', element: (
               <TabbedPage param="sub" tabs={[

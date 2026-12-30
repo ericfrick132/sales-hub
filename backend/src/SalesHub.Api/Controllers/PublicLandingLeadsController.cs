@@ -47,7 +47,9 @@ public class PublicLandingLeadsController : ControllerBase
         /// <summary>Honeypot: campo oculto que una persona nunca completa.</summary>
         string? Website,
         /// <summary>UTM del anuncio que lo trajo (opcional: el popup y la sección de precios no la mandan).</summary>
-        PublicDemoBookingController.Attribution? Attribution = null);
+        PublicDemoBookingController.Attribution? Attribution = null,
+        /// <summary>Id de la visita grabada, para ver la grabación de este lead.</summary>
+        string? Visit = null);
 
     [HttpPost]
     [EnableRateLimiting(LandingCors.RateLimitPolicy)]
@@ -127,6 +129,8 @@ public class PublicLandingLeadsController : ControllerBase
                 return BadRequest(new { error = "Revisá el número de WhatsApp (con código de área)." });
         }
 
+        await PublicWebSessionsController.LinkLeadAsync(_db, req.Visit, result.LeadId, ct);
+
         // La web promete "te llamamos dentro de los próximos 10 minutos": aviso inmediato al número
         // maestro con todo lo necesario para llamar (best-effort, nunca tira).
         if (result.Outcome is LeadIngestOutcome.Created or LeadIngestOutcome.Duplicate)
@@ -193,6 +197,8 @@ public static class LandingCors
     public const string RateLimitPolicy = "landing-leads";
     /// <summary>Lectura de los horarios de la agenda de demo: no manda nada a nadie, admite más pedidos.</summary>
     public const string SlotsRateLimitPolicy = "landing-slots";
+    /// <summary>Grabación de visitas (<see cref="PublicWebSessionsController"/>).</summary>
+    public const string WebSessionsRateLimitPolicy = "web-sessions";
 
     /// <summary>Dominios de las landings. Se puede pisar con Cors:LandingOrigins (coma-separado).</summary>
     public static readonly string[] DefaultOrigins =

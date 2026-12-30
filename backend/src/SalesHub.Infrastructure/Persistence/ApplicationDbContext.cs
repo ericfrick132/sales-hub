@@ -134,6 +134,10 @@ public class ApplicationDbContext : DbContext
     public DbSet<AppPaidPeriod> AppPaidPeriods => Set<AppPaidPeriod>();
     /// <summary>Lista de espera de productos que todavía no abrieron (Rootia). No son leads: nadie les escribe solo.</summary>
     public DbSet<WaitlistSignup> WaitlistSignups => Set<WaitlistSignup>();
+    /// <summary>Visitas grabadas de las webs propias (efcloud.tech): se ven en Dashboard → Visitas.</summary>
+    public DbSet<WebSession> WebSessions => Set<WebSession>();
+    public DbSet<WebSessionChunk> WebSessionChunks => Set<WebSessionChunk>();
+    public DbSet<WebSessionMark> WebSessionMarks => Set<WebSessionMark>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

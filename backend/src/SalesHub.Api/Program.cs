@@ -154,6 +154,10 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy(LandingCors.SlotsRateLimitPolicy, ctx => RateLimitPartition.GetFixedWindowLimiter(
         LandingCors.ClientIp(ctx),
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 40, Window = TimeSpan.FromMinutes(5), QueueLimit = 0 }));
+    // Grabación de visitas: cada pestaña manda un pedazo cada 5 s, y varias personas pueden compartir la IP del celular.
+    o.AddPolicy(LandingCors.WebSessionsRateLimitPolicy, ctx => RateLimitPartition.GetFixedWindowLimiter(
+        LandingCors.ClientIp(ctx),
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 400, Window = TimeSpan.FromMinutes(5), QueueLimit = 0 }));
 });
 
 var app = builder.Build();

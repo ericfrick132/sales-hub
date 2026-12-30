@@ -7245,6 +7245,265 @@ namespace SalesHub.Infrastructure.Persistence.Migrations
                     b.ToTable("waitlist_signups", (string)null);
                 });
 
+            modelBuilder.Entity("SalesHub.Core.Domain.Entities.WebSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AdId")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("ad_id");
+
+                    b.Property<long>("Bytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("bytes");
+
+                    b.Property<string>("Campaign")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("campaign");
+
+                    b.Property<int>("ChunkCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("chunk_count");
+
+                    b.Property<string>("ClickId")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("click_id");
+
+                    b.Property<string>("ClickIdType")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("click_id_type");
+
+                    b.Property<int>("Clicks")
+                        .HasColumnType("integer")
+                        .HasColumnName("clicks");
+
+                    b.Property<string>("Device")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("device");
+
+                    b.Property<string>("EntryPath")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("entry_path");
+
+                    b.Property<List<string>>("FilledFields")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("filled_fields");
+
+                    b.Property<int>("FormErrors")
+                        .HasColumnType("integer")
+                        .HasColumnName("form_errors");
+
+                    b.Property<bool>("IsBot")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_bot");
+
+                    b.Property<string>("Language")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("language");
+
+                    b.Property<DateTimeOffset>("LastAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_at");
+
+                    b.Property<string>("LastField")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("last_field");
+
+                    b.Property<string>("LastPath")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("last_path");
+
+                    b.Property<Guid?>("LeadId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("lead_id");
+
+                    b.Property<int>("MaxScroll")
+                        .HasColumnType("integer")
+                        .HasColumnName("max_scroll");
+
+                    b.Property<string>("Medium")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("medium");
+
+                    b.Property<List<string>>("Paths")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("paths");
+
+                    b.Property<string>("Referrer")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("referrer");
+
+                    b.Property<string>("Site")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("site");
+
+                    b.Property<string>("Source")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("source");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<int>("Step")
+                        .HasColumnType("integer")
+                        .HasColumnName("step");
+
+                    b.Property<string>("TimeZone")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("time_zone");
+
+                    b.Property<string>("UserAgent")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)")
+                        .HasColumnName("user_agent");
+
+                    b.Property<int>("ViewportH")
+                        .HasColumnType("integer")
+                        .HasColumnName("viewport_h");
+
+                    b.Property<int>("ViewportW")
+                        .HasColumnType("integer")
+                        .HasColumnName("viewport_w");
+
+                    b.Property<long>("VisibleMs")
+                        .HasColumnType("bigint")
+                        .HasColumnName("visible_ms");
+
+                    b.Property<int>("VisitNumber")
+                        .HasColumnType("integer")
+                        .HasColumnName("visit_number");
+
+                    b.Property<Guid>("VisitorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("visitor_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_web_sessions");
+
+                    b.HasIndex("LeadId")
+                        .HasDatabaseName("ix_web_sessions_lead_id");
+
+                    b.HasIndex("VisitorId")
+                        .HasDatabaseName("ix_web_sessions_visitor_id");
+
+                    b.HasIndex("Site", "StartedAt")
+                        .HasDatabaseName("ix_web_sessions_site_started_at");
+
+                    b.ToTable("web_sessions", (string)null);
+                });
+
+            modelBuilder.Entity("SalesHub.Core.Domain.Entities.WebSessionChunk", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<byte[]>("Data")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("data");
+
+                    b.Property<int>("EventCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("event_count");
+
+                    b.Property<Guid>("LoadId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("load_id");
+
+                    b.Property<int>("Seq")
+                        .HasColumnType("integer")
+                        .HasColumnName("seq");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("session_id");
+
+                    b.Property<long>("StartMs")
+                        .HasColumnType("bigint")
+                        .HasColumnName("start_ms");
+
+                    b.HasKey("Id")
+                        .HasName("pk_web_session_chunks");
+
+                    b.HasIndex("SessionId", "LoadId", "Seq")
+                        .IsUnique()
+                        .HasDatabaseName("ix_web_session_chunks_session_id_load_id_seq");
+
+                    b.ToTable("web_session_chunks", (string)null);
+                });
+
+            modelBuilder.Entity("SalesHub.Core.Domain.Entities.WebSessionMark", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<string>("Detail")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("detail");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Path")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("path");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("session_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_web_session_marks");
+
+                    b.HasIndex("SessionId", "At")
+                        .HasDatabaseName("ix_web_session_marks_session_id_at");
+
+                    b.HasIndex("Path", "Name", "At")
+                        .HasDatabaseName("ix_web_session_marks_path_name_at");
+
+                    b.ToTable("web_session_marks", (string)null);
+                });
+
             modelBuilder.Entity("SalesHub.Core.Domain.Entities.CompetitorComment", b =>
                 {
                     b.HasOne("SalesHub.Core.Domain.Entities.CompetitorPost", "Post")
@@ -7719,6 +7978,37 @@ namespace SalesHub.Infrastructure.Persistence.Migrations
                     b.Navigation("Campaign");
 
                     b.Navigation("Lead");
+                });
+
+            modelBuilder.Entity("SalesHub.Core.Domain.Entities.WebSession", b =>
+                {
+                    b.HasOne("SalesHub.Core.Domain.Entities.Lead", "Lead")
+                        .WithMany()
+                        .HasForeignKey("LeadId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_web_sessions_leads_lead_id");
+
+                    b.Navigation("Lead");
+                });
+
+            modelBuilder.Entity("SalesHub.Core.Domain.Entities.WebSessionChunk", b =>
+                {
+                    b.HasOne("SalesHub.Core.Domain.Entities.WebSession", null)
+                        .WithMany()
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_web_session_chunks_web_sessions_session_id");
+                });
+
+            modelBuilder.Entity("SalesHub.Core.Domain.Entities.WebSessionMark", b =>
+                {
+                    b.HasOne("SalesHub.Core.Domain.Entities.WebSession", null)
+                        .WithMany()
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_web_session_marks_web_sessions_session_id");
                 });
 
             modelBuilder.Entity("SalesHub.Core.Domain.Entities.Competitor", b =>

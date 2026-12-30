@@ -238,7 +238,9 @@ public class PublicDemoBookingController : ControllerBase
         string? ProductKey, string? Name, string? Phone, string? Email, string? Business, string? City,
         Answers? Answers, DateTimeOffset? Slot, string? Page, Attribution? Attribution,
         /// <summary>Honeypot: campo oculto que una persona nunca completa.</summary>
-        string? Website);
+        string? Website,
+        /// <summary>Id de la visita grabada, para ver la grabación de este lead.</summary>
+        string? Visit = null);
 
     /// <summary>
     /// Horarios de los próximos días, agrupados por día (hora de Argentina). Cada horario dice si se puede
@@ -409,6 +411,7 @@ public class PublicDemoBookingController : ControllerBase
         }
         else
             _log.LogError("Reserva de demo: se agendó {When} pero no quedó el lead ({Outcome})", when, result.Outcome);
+        await PublicWebSessionsController.LinkLeadAsync(_db, req.Visit, lead?.Id, ct);
         _cache = null; // la próxima visita ya no ve este horario
 
         var alert = new StringBuilder($"📅 {(agency ? "LLAMADA AGENDADA" : "DEMO AGENDADA")} — {productKey}: {name ?? "sin nombre"} · +{phone}{(email is null ? "" : $" · {email}")}");
